@@ -1,6 +1,6 @@
 # 嵌入式系统
 
-基于 TI Tiva C TM4C123GH6PM / EK-TM4C123GXL 开发板的四个 Code Composer Studio 实验工程。
+基于 TI Tiva C TM4C123GH6PM / EK-TM4C123GXL 开发板的四个 CCS 实验和一个自动发牌机课程项目。
 
 | 工程 | 内容 |
 | --- | --- |
@@ -8,15 +8,20 @@
 | `嵌入式系统/Lab2_ST7735` | ST7735 显示屏实验 |
 | `嵌入式系统/Lab3_Clock` | 基于显示屏的时钟实验 |
 | `嵌入式系统/Lab4_Clock_WiFi` | ESP-01S 联网、SW1 按键同步北京时间及 UART 日志 |
+| [自动发牌机](嵌入式系统/final_project/) | 上轮搓牌、下盘转位，四键菜单与独立电机测试 |
 
 ## 导入与编译
 
 1. 下载整个仓库或使用 Git 克隆。
 2. 在 CCS 中选择 **Project → Import CCS Projects**，搜索 `嵌入式系统` 文件夹。
-3. 选择所需的四个实验工程；不要另外导入工程内的 `driverlib` 子工程。
+3. 勾选要编译的工程（发牌机为 `final_project`）；不要另外导入工程内的 `driverlib` 子工程。
 4. 采用项目配置的 TI ARM 编译器 **20.2.7.LTS**，构建对应工程，然后下载到开发板。
 
 保留了各工程的 CCS 配置、启动文件、链接文件、头文件与 DriverLib。`driverlib/ccs/Debug/driverlib.lib` 是所需库文件，有意保留；工程自身的编译输出与调试会话未上传。
+
+## 课程项目：自动发牌机
+
+上方的摩擦轮负责送牌，下方转盘将出牌口转向不同玩家。固件用 ST7735 屏幕和四个按键选择发牌规则，也提供只驱动上轮的点动测试。见[工程与实物照片](嵌入式系统/final_project/)和[接线说明](嵌入式系统/final_project/docs/接线与排查.md)。
 
 ## 实验四
 
