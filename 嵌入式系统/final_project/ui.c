@@ -8,8 +8,10 @@
 
 #include "config.h"
 #include "bsp_sys.h"
+#include "carousel.h"
 #include "dealer.h"
 #include "gfx.h"
+#include "motor.h"
 
 typedef enum
 {
@@ -18,12 +20,16 @@ typedef enum
     SCR_RUN,
     SCR_PAUSED,
     SCR_DONE,
-    SCR_ERROR
+    SCR_ERROR,
+    SCR_ALIGN,
+    SCR_RETURN_TRIM
 } UiScreen;
 
 static UiScreen s_screen;
 static uint8_t  s_menu_sel;
 static DealMode s_mode;
+static bool s_align_ready;
+static int16_t s_trim_edit_ms;
 
 /* 每种模式独立保存参数 */
 static uint8_t s_cfg_players[DEAL_MODE_COUNT];
@@ -39,12 +45,14 @@ static uint16_t s_cache_dealt;
 static uint16_t s_cache_rem;
 static uint8_t  s_cache_round;
 static uint8_t  s_cache_station;
+static uint8_t  s_cache_player;
 static uint8_t  s_cache_phase;
 
 static const char *mode_name(DealMode mode)
 {
     if (mode == DEAL_MODE_TEXAS)  { return "德州扑克"; }
     if (mode == DEAL_MODE_CUSTOM) { return "自定义"; }
+    if (mode == DEAL_MODE_SEQUENCE_TEST) { return "3张发牌"; }
     return "斗地主";
 }
 
@@ -105,17 +113,25 @@ static void format_round(char *buf, const DealerStatus *st)
 {
     char num[6];
 
+    if (st->mode == DEAL_MODE_SEQUENCE_TEST)
+    {
+        static const char *const targets[] = { "1 CENTER", "2 LEFT", "3 RIGHT" };
+        strcpy(buf, targets[st->player]);
+        return;
+    }
     if (st->station == STATION_PLAYER)
     {
         uint8_t r = (st->round == 0U) ? 1U : st->round;
 
-        strcpy(buf, "第 ");
+        strcpy(buf, "第");
         u16_to_str((uint16_t)r, num);
         strcat(buf, num);
         strcat(buf, "/");
         u16_to_str((uint16_t)st->rounds, num);
         strcat(buf, num);
-        strcat(buf, " 轮");
+        strcat(buf, "轮 P");
+        u16_to_str((uint16_t)(st->player + 1U), num);
+        strcat(buf, num);
     }
     else if (st->station == STATION_COMMUNITY)
     {
@@ -156,19 +172,17 @@ static void draw_menu(void)
     GFX_Clear(COLOR_BG);
     draw_header("自动发牌机", 0);
     GFX_TextSmall(98, 9, FW_VERSION, COLOR_LINE, COLOR_BG);
-    GFX_TextSmallCentered(132, "SELECT MODE", COLOR_MUTED, COLOR_BG);
 
-    for (i = 0U; i < 3U; i++)
+    for (i = 0U; i < DEAL_MODE_COUNT; i++)
     {
-        uint16_t y = (uint16_t)(34U + (uint16_t)i * 32U);
+        uint16_t y = (uint16_t)(26U + (uint16_t)i * 27U);
         bool sel = (i == s_menu_sel);
-        const char *name = (i == 0U) ? "斗地主" :
-                           (i == 1U) ? "德州扑克" : "自定义";
+        const char *name = mode_name((DealMode)i);
 
         if (sel)
         {
-            GFX_FillRect(6, y, 116, 28, COLOR_PANEL);
-            GFX_FillRect(6, y, 4, 28, COLOR_ACCENT);
+            GFX_FillRect(6, y, 116, 26, COLOR_PANEL);
+            GFX_FillRect(6, y, 4, 26, COLOR_ACCENT);
         }
 
         GFX_Text(20, (uint16_t)(y + 6U), name,
@@ -190,7 +204,52 @@ static void draw_menu(void)
         }
     }
 
-    draw_footer("UP/DN  OK  BACK");
+    GFX_TextSmallCentered(137, "UP/DN: MODE  SW1: OK", COLOR_MUTED, COLOR_BG);
+    draw_footer("HOLD SW1: RETURN TRIM");
+}
+
+static void draw_trim_value(void)
+{
+    char value[12];
+    value[0] = (s_trim_edit_ms < 0) ? '-' : '+';
+    u16_to_str((uint16_t)((s_trim_edit_ms < 0) ? -s_trim_edit_ms : s_trim_edit_ms), value + 1);
+    strcat(value, " ms");
+    GFX_FillRect(0, 50, LCD_WIDTH, 20, COLOR_BG);
+    GFX_TextCentered(52, value, COLOR_GOLD, COLOR_BG);
+}
+
+static void enter_return_trim(void)
+{
+    s_screen = SCR_RETURN_TRIM;
+    s_trim_edit_ms = Carousel_GetReturnTrim();
+    GFX_Clear(COLOR_BG);
+    draw_header("回中", "TRIM");
+    GFX_TextSmallCentered(33, "RIGHT TO CENTER ONLY", COLOR_TEXT, COLOR_BG);
+    draw_trim_value();
+    GFX_TextSmallCentered(83, "UP: MORE LEFT", COLOR_TEXT, COLOR_BG);
+    GFX_TextSmallCentered(99, "DOWN: MORE RIGHT", COLOR_TEXT, COLOR_BG);
+    draw_footer("SW1:APPLY  SW2:CANCEL");
+}
+
+static void enter_menu(void)
+{
+    if (!Carousel_IsHomed())
+    {
+        Motor_Stop(MOTOR_CAROUSEL);
+        Motor_Stop(MOTOR_FEED);
+        s_screen = SCR_ALIGN;
+        s_align_ready = false;
+        GFX_Clear(COLOR_BG);
+        draw_header("确定中位", FW_VERSION);
+        GFX_TextCentered(38, "请回中位", COLOR_GOLD, COLOR_BG);
+        GFX_TextSmallCentered(72, "Align outlet by hand", COLOR_TEXT, COLOR_BG);
+        GFX_TextSmallCentered(88, "with center mark.", COLOR_TEXT, COLOR_BG);
+        GFX_TextCentered(112, "按SW1确定", COLOR_ACCENT, COLOR_BG);
+        draw_footer("SW1: CONFIRM CENTER");
+        return;
+    }
+    s_screen = SCR_MENU;
+    draw_menu();
 }
 
 static void draw_value_row(uint16_t y, const char *label, const char *value,
@@ -258,7 +317,16 @@ static void draw_config(void)
     per = s_cfg_per[s_mode];
     total = Dealer_CalcTotal(s_mode, players, per);
 
-    if (s_mode == DEAL_MODE_DDZ)
+    if (s_mode == DEAL_MODE_SEQUENCE_TEST)
+    {
+        GFX_TextSmallCentered(35, "ALIGN OUTLET TO ZERO", COLOR_GOLD, COLOR_BG);
+        GFX_TextSmallCentered(51, "1  CENTER: DEAL", COLOR_TEXT, COLOR_BG);
+        GFX_TextSmallCentered(67, "2  LEFT: DEAL", COLOR_TEXT, COLOR_BG);
+        GFX_TextSmallCentered(83, "SWEEP LEFT TO RIGHT", COLOR_GOLD, COLOR_BG);
+        GFX_TextSmallCentered(99, "3  RIGHT: DEAL", COLOR_TEXT, COLOR_BG);
+        draw_start_button(120, true);
+    }
+    else if (s_mode == DEAL_MODE_DDZ)
     {
         GFX_TextCentered(36, "固定规则", COLOR_MUTED, COLOR_BG);
         GFX_TextCentered(58, "3人17张", COLOR_TEXT, COLOR_BG);
@@ -326,7 +394,6 @@ static const char *phase_text(DealerPhase phase)
 {
     switch (phase)
     {
-    case DEAL_HOMING:  return "回零中";
     case DEAL_MOVE:    return "转动中";
     case DEAL_SETTLE:  return "定位中";
     case DEAL_FEED:
@@ -387,6 +454,7 @@ static void draw_run_static(void)
     s_cache_rem = 0xFFFFU;
     s_cache_round = 0xFFU;
     s_cache_station = 0xFFU;
+    s_cache_player = 0xFFU;
     s_cache_phase = 0xFFU;
     s_last_dyn_ms = Millis() - 200U;
     (void)s_start_total;
@@ -421,13 +489,15 @@ static void draw_run_dynamic(void)
         s_cache_rem = rem;
     }
 
-    if ((st.round != s_cache_round) || (st.station != s_cache_station))
+    if ((st.round != s_cache_round) || (st.station != s_cache_station) ||
+        (st.player != s_cache_player))
     {
         GFX_FillRect(0, 94, LCD_WIDTH, 18, COLOR_BG);
         format_round(line, &st);
         GFX_TextCentered(96, line, COLOR_TEXT, COLOR_BG);
         s_cache_round = st.round;
         s_cache_station = st.station;
+        s_cache_player = st.player;
     }
 
     if (st.phase != s_cache_phase)
@@ -477,7 +547,7 @@ static void draw_done(void)
     format_total(line, (s_start_total > 0U) ? s_start_total : st.total_cards);
     GFX_TextCentered(108, line, COLOR_ACCENT, COLOR_BG);
 
-    draw_footer("OK:AGAIN  BACK:MENU");
+    draw_footer(s_mode == DEAL_MODE_SEQUENCE_TEST ? "OK/BACK: ALIGN" : "OK:AGAIN  BACK:MENU");
 }
 
 static const char *error_title(DealerError err)
@@ -497,8 +567,8 @@ static const char *error_detail(DealerError err)
 {
     switch (err)
     {
-    case DEAL_ERR_HOME:
-    case DEAL_ERR_MOVE:  return "请检查限位";
+    case DEAL_ERR_HOME:  return "请回中位";
+    case DEAL_ERR_MOVE:  return "请检查电机";
     case DEAL_ERR_FEED:  return "请检查牌堆";
     case DEAL_ERR_DECK:  return "请检查牌堆";
     case DEAL_ERR_PARAM: return "请重新设置";
@@ -534,6 +604,11 @@ static void enter_config(DealMode mode)
 
 static void start_deal(void)
 {
+    if (!Carousel_IsHomed())
+    {
+        enter_menu();
+        return;
+    }
     if (!Dealer_Start(s_mode, s_cfg_players[s_mode], s_cfg_per[s_mode]))
     {
         s_error = DEAL_ERR_PARAM;
@@ -546,6 +621,7 @@ static void start_deal(void)
                                      s_cfg_players[s_mode],
                                      s_cfg_per[s_mode]);
     s_screen = SCR_RUN;
+    Keys_SetRunScan(true);
     draw_run_static();
 }
 
@@ -612,8 +688,7 @@ static void config_back(void)
         draw_config();
         return;
     }
-    s_screen = SCR_MENU;
-    draw_menu();
+    enter_menu();
 }
 
 void UI_Init(void)
@@ -626,6 +701,8 @@ void UI_Init(void)
     s_cfg_per[DEAL_MODE_TEXAS]      = TEXAS_HOLE_CARDS;
     s_cfg_players[DEAL_MODE_CUSTOM] = UI_DEFAULT_CUSTOM_PLAYERS;
     s_cfg_per[DEAL_MODE_CUSTOM]     = UI_DEFAULT_CUSTOM_PER;
+    s_cfg_players[DEAL_MODE_SEQUENCE_TEST] = 3U;
+    s_cfg_per[DEAL_MODE_SEQUENCE_TEST]     = 1U;
 
     s_mode = DEAL_MODE_DDZ;
     s_menu_sel = 0U;
@@ -638,13 +715,9 @@ void UI_Init(void)
     GFX_FillRect(44, 70, 40, 2, COLOR_ACCENT);
     GFX_TextSmallCentered(80, "TM4C123G  ST7735", COLOR_MUTED, COLOR_BG);
     GFX_TextSmallCentered(94, "CARD DEALER", COLOR_MUTED, COLOR_BG);
-#if !CAROUSEL_HAS_HOME_SWITCH
-    GFX_TextSmallCentered(108, "ALIGN PLAYER 1", COLOR_GOLD, COLOR_BG);
-#endif
     Delay_ms(UI_SPLASH_MS);
 
-    s_screen = SCR_MENU;
-    draw_menu();
+    enter_menu();
 }
 
 void UI_Task(KeyEvent evt)
@@ -657,12 +730,14 @@ void UI_Task(KeyEvent evt)
 
         if (st.phase == DEAL_DONE)
         {
+            Keys_SetRunScan(false);
             s_screen = SCR_DONE;
             draw_done();
             return;
         }
         if (st.phase == DEAL_ERROR)
         {
+            Keys_SetRunScan(false);
             s_error = st.error;
             s_screen = SCR_ERROR;
             draw_error(s_error);
@@ -670,12 +745,13 @@ void UI_Task(KeyEvent evt)
         }
         if (st.phase == DEAL_IDLE)
         {
-            s_screen = SCR_MENU;
-            draw_menu();
+            Keys_SetRunScan(false);
+            enter_menu();
             return;
         }
         if (st.phase == DEAL_PAUSED)
         {
+            Keys_SetRunScan(false);
             s_screen = SCR_PAUSED;
             draw_paused();
             return;
@@ -700,20 +776,59 @@ void UI_Task(KeyEvent evt)
 
     switch (s_screen)
     {
+    case SCR_ALIGN:
+        /* 进入此页时已按住的 SW1 不能算作新的中位确认。 */
+        if (!s_align_ready)
+        {
+            if (!Keys_IsDown(2U) && evt == KEY_EVT_NONE) { s_align_ready = true; }
+        }
+        else if (evt == KEY_EVT_OK)
+        {
+            Carousel_ConfirmCenter();
+            enter_menu();
+        }
+        break;
+
     case SCR_MENU:
         if (evt == KEY_EVT_UP)
         {
-            s_menu_sel = (uint8_t)((s_menu_sel + 2U) % 3U);
+            s_menu_sel = (uint8_t)((s_menu_sel + DEAL_MODE_COUNT - 1U) % DEAL_MODE_COUNT);
             draw_menu();
         }
         else if (evt == KEY_EVT_DOWN)
         {
-            s_menu_sel = (uint8_t)((s_menu_sel + 1U) % 3U);
+            s_menu_sel = (uint8_t)((s_menu_sel + 1U) % DEAL_MODE_COUNT);
             draw_menu();
         }
         else if (evt == KEY_EVT_OK)
         {
             enter_config((DealMode)s_menu_sel);
+        }
+        else if (evt == KEY_EVT_OK_LONG)
+        {
+            enter_return_trim();
+        }
+        break;
+
+    case SCR_RETURN_TRIM:
+        if (evt == KEY_EVT_UP || evt == KEY_EVT_DOWN)
+        {
+            int32_t change = (int32_t)CAROUSEL_RETURN_TRIM_STEP_MS;
+            int32_t limit = (int32_t)CAROUSEL_RETURN_TRIM_LIMIT_MS;
+            int32_t next = s_trim_edit_ms + ((evt == KEY_EVT_UP) ? change : -change);
+            if (next > limit) { next = limit; }
+            if (next < -limit) { next = -limit; }
+            s_trim_edit_ms = (int16_t)next;
+            draw_trim_value();
+        }
+        else if (evt == KEY_EVT_OK)
+        {
+            if (Carousel_SetReturnTrim(s_trim_edit_ms)) { enter_menu(); }
+            else { GFX_TextSmallCentered(124, "APPLY FAILED", COLOR_RED, COLOR_BG); }
+        }
+        else if (evt == KEY_EVT_BACK || evt == KEY_EVT_BACK_LONG)
+        {
+            enter_menu();
         }
         break;
 
@@ -755,25 +870,24 @@ void UI_Task(KeyEvent evt)
         {
             Dealer_Resume();
             s_screen = SCR_RUN;
+            Keys_SetRunScan(true);
             draw_run_static();
         }
         else if (evt == KEY_EVT_BACK_LONG)
         {
             Dealer_Stop();
-            s_screen = SCR_MENU;
-            draw_menu();
+            enter_menu();
         }
         break;
 
     case SCR_DONE:
-        if (evt == KEY_EVT_OK)
+        if (evt == KEY_EVT_OK && s_mode != DEAL_MODE_SEQUENCE_TEST)
         {
             start_deal();
         }
-        else if ((evt == KEY_EVT_BACK) || (evt == KEY_EVT_BACK_LONG))
+        else if (evt == KEY_EVT_OK || evt == KEY_EVT_BACK || evt == KEY_EVT_BACK_LONG)
         {
-            s_screen = SCR_MENU;
-            draw_menu();
+            enter_menu();
         }
         break;
 
@@ -781,14 +895,12 @@ void UI_Task(KeyEvent evt)
         if ((evt == KEY_EVT_OK) || (evt == KEY_EVT_BACK) ||
             (evt == KEY_EVT_BACK_LONG))
         {
-            s_screen = SCR_MENU;
-            draw_menu();
+            enter_menu();
         }
         break;
 
     default:
-        s_screen = SCR_MENU;
-        draw_menu();
+        enter_menu();
         break;
     }
 }

@@ -1,37 +1,32 @@
-# 嵌入式系统
+# Embedded Systems on the TI TM4C123
 
-基于 TI Tiva C TM4C123GH6PM / EK-TM4C123GXL 开发板的四个 CCS 实验和一个自动发牌机课程项目。
+Cheng Miao’s Embedded Systems coursework on the Tiva C LaunchPad includes an automatic playing-card dealer and four Code Composer Studio labs.
 
-| 工程 | 内容 |
+## Automatic card dealer
+
+A geared motor turns the card magazine toward a player. Once the magazine has stopped, a second motor drives the upper rollers to feed a card. The prototype can dispense cards, but a feed cycle may release the wrong number. The firmware counts completed motor cycles, so the physical count is checked at each receiving position.
+
+<a href="嵌入式系统/final_project/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
+
+[Project and controls](嵌入式系统/final_project/) · [Public progress report (PDF)](嵌入式系统/final_project/docs/report/progress-report.pdf) · [Report source (LaTeX)](嵌入式系统/final_project/docs/report/latex-source.zip) · [CCS firmware](嵌入式系统/final_project/firmware/card-dealer-v3.9.out) · [接线与调试](嵌入式系统/final_project/docs/接线与排查.md)
+
+The menu supports Dou Dizhu, Texas Hold’em, custom deals and a three-card test. In the latest build, the confirm key can request a pause during a motor action. A second press resumes the same deal. The project notes describe how this was tested and which checks still require the prototype.
+
+## Course labs
+
+| CCS project | What it does |
 | --- | --- |
-| `嵌入式系统/Lab1_LED_Button` | LED 与按键实验 |
-| `嵌入式系统/Lab2_ST7735` | ST7735 显示屏实验 |
-| `嵌入式系统/Lab3_Clock` | 基于显示屏的时钟实验 |
-| `嵌入式系统/Lab4_Clock_WiFi` | ESP-01S 联网、SW1 按键同步北京时间及 UART 日志 |
-| [自动发牌机](嵌入式系统/final_project/) | 上轮搓牌、下盘转位，四键菜单与独立电机测试 |
+| [Lab 1 · LEDs and buttons](嵌入式系统/Lab1_LED_Button/) | Reads the switches and drives the board LEDs. |
+| [Lab 2 · TFT display](嵌入式系统/Lab2_ST7735/) | Draws to an ST7735 display over SPI. |
+| [Lab 3 · Clock](嵌入式系统/Lab3_Clock/) | Displays a clock on the TFT. |
+| [Lab 4 · Wi-Fi clock](嵌入式系统/Lab4_Clock_WiFi/) | Uses an ESP-01S to request Beijing time (UTC+8) via NTP and reports status over UART. |
 
-## 导入与编译
+In Lab 4, press **SW1 (PF4)** to request a time update. Connect the UART0 terminal through the debug USB port at **115200 baud, 8 data bits, no parity and 1 stop bit**. Board-level testing covered time synchronization and serial output. The ESP can reconnect to a previously configured hotspot. New network credentials belong in the local setup. [Lab 4 wiring and operating notes](嵌入式系统/Lab4_Clock_WiFi/docs/)
 
-1. 下载整个仓库或使用 Git 克隆。
-2. 在 CCS 中选择 **Project → Import CCS Projects**，搜索 `嵌入式系统` 文件夹。
-3. 勾选要编译的工程（发牌机为 `final_project`）；不要另外导入工程内的 `driverlib` 子工程。
-4. 采用项目配置的 TI ARM 编译器 **20.2.7.LTS**，构建对应工程，然后下载到开发板。
+## Build from source
 
-保留了各工程的 CCS 配置、启动文件、链接文件、头文件与 DriverLib。`driverlib/ccs/Debug/driverlib.lib` 是所需库文件，有意保留；工程自身的编译输出与调试会话未上传。
+1. From **Project → Import CCS Projects** in CCS 12, select the directory containing the project you want to build.
+2. Select the course project itself. Its `driverlib` folder is already included as a dependency.
+3. Select **TI ARM Compiler 20.2.7.LTS** and build the Debug configuration. On the EK-TM4C123GXL, use the USB port marked **DEBUG** to load the program.
 
-## 课程项目：自动发牌机
-
-上方的摩擦轮负责送牌，下方转盘将出牌口转向不同玩家。固件用 ST7735 屏幕和四个按键选择发牌规则，也提供只驱动上轮的点动测试。见[工程与实物照片](嵌入式系统/final_project/)和[接线说明](嵌入式系统/final_project/docs/接线与排查.md)。
-
-## 实验四
-
-- 在实验三时钟基础上，按板载 **SW1（PF4）** 请求 NTP 时间并同步到北京时间（UTC+8）。
-- ESP-01S 通过 UART1 与开发板通信；UART0 通过开发板调试 USB 向电脑输出校时过程。
-- 电脑串口助手设置为 **115200、8 位数据、无校验、1 位停止位**，用文本方式接收。
-- 接线与操作步骤见 `嵌入式系统/Lab4_Clock_WiFi/docs`。
-- `wifi_config.h` 中不包含热点密码。当前配置可使用 ESP 已记住的热点；更换设备或热点时，请按工程说明在本地配置。不要向公开仓库提交真实密码。
-- 按键校时与 UART 输出已在原硬件上验证。串口号和热点环境应按实际电脑、手机配置。
-
-## 第三方代码
-
-`driverlib` 与 `inc` 内包含 Texas Instruments 提供的代码；请保留并遵守各文件中的原有版权及许可声明。本仓库未将这些第三方文件重新授权。
+The projects include the required TivaWare headers and CCS library. The Texas Instruments source and binary components retain their original copyright and license terms. [Third-party notices for the card dealer](嵌入式系统/final_project/THIRD_PARTY_NOTICES.txt)

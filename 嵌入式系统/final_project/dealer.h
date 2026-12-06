@@ -13,6 +13,7 @@ typedef enum
     DEAL_MODE_DDZ = 0,       /* 斗地主：3 人 x 17 张 + 3 张底牌 */
     DEAL_MODE_TEXAS,         /* 德州扑克：每人 2 张底牌 + 烧牌 + 公共牌 */
     DEAL_MODE_CUSTOM,        /* 自定义：N 人 x M 张，轮流发 */
+    DEAL_MODE_SEQUENCE_TEST, /* 单轮实机检查：中间、左端、右端，各发一张 */
     DEAL_MODE_COUNT
 } DealMode;
 
@@ -26,7 +27,6 @@ typedef enum
 typedef enum
 {
     DEAL_IDLE = 0,
-    DEAL_HOMING,
     DEAL_MOVE,
     DEAL_SETTLE,
     DEAL_FEED,

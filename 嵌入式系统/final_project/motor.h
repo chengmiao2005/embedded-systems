@@ -1,6 +1,6 @@
 /**
  * @file    motor.h
- * @brief   L298N 双路直流电机驱动（IO 开关量 / 可选四路 PWM）
+ * @brief   双路 H 桥驱动；转盘与送牌轮可分别选择 PWM 或 GPIO。
  */
 #ifndef MOTOR_H
 #define MOTOR_H
@@ -20,15 +20,15 @@ void Motor_Init(void);
  * @brief 设定电机方向和速度
  * @param percent -100..100，正负表示方向，0 为停止
  *
- * MOTOR_USE_PWM=0（当前默认）：只看正负，非零即全速；
- * MOTOR_USE_PWM=1：按 |percent| 输出 PWM 占空比。
+ * 下盘由 CAROUSEL_USE_PWM 选择，上轮由 MOTOR_USE_PWM 选择。
+ * PWM 路按 |percent| 调节占空比；GPIO 路仅使用正负号及零值。
  */
 void Motor_Run(MotorId id, int16_t percent);
 
 /** 停止：两个输入都低 */
 void Motor_Stop(MotorId id);
 
-/** L298N 刹车：两个输入都高（短时间使用） */
+/** H 桥刹车：两个输入都高。 */
 void Motor_Brake(MotorId id);
 
 #endif /* MOTOR_H */

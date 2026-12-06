@@ -174,7 +174,7 @@ static bool build_plan(DealMode mode, uint8_t players, uint8_t per_player, DealP
         p->total_cards = (uint16_t)(players * TEXAS_HOLE_CARDS +
                                     TEXAS_BURN_CARDS + TEXAS_COMMUNITY_CARDS);
     }
-    else if (mode == DEAL_MODE_CUSTOM)
+    else if (mode == DEAL_MODE_CUSTOM || mode == DEAL_MODE_SEQUENCE_TEST)
     {
         p->rounds    = per_player;
         p->deck_size = DEAL_DECK_SIZE_STANDARD;
@@ -220,6 +220,7 @@ uint8_t Dealer_MaxPer(DealMode mode, uint8_t players)
 {
     uint8_t max_per;
 
+    if (mode == DEAL_MODE_SEQUENCE_TEST) { return 1U; }
     if (mode == DEAL_MODE_DDZ)
     {
         return DDZ_PER_PLAYER;
@@ -259,7 +260,7 @@ uint16_t Dealer_CalcTotal(DealMode mode, uint8_t players, uint8_t per_player)
         return (uint16_t)(players * TEXAS_HOLE_CARDS +
                           TEXAS_BURN_CARDS + TEXAS_COMMUNITY_CARDS);
     }
-    if (mode == DEAL_MODE_CUSTOM)
+    if (mode == DEAL_MODE_CUSTOM || mode == DEAL_MODE_SEQUENCE_TEST)
     {
         return (uint16_t)(players * per_player);
     }
@@ -280,6 +281,10 @@ bool Dealer_Validate(DealMode mode, uint8_t players, uint8_t per_player)
     if (mode >= DEAL_MODE_COUNT)
     {
         return false;
+    }
+    if (mode == DEAL_MODE_SEQUENCE_TEST)
+    {
+        return players == 3U && per_player == 1U;
     }
     if ((players < DEAL_MIN_PLAYERS) || (players > DEAL_MAX_PLAYERS))
     {
@@ -360,6 +365,7 @@ static void abort_deal(void)
 {
     Motor_Stop(MOTOR_CAROUSEL);
     Motor_Stop(MOTOR_FEED);
+    Carousel_InvalidatePosition();
     s_st.error = DEAL_ERR_ABORTED;
     s_st.phase = DEAL_IDLE;
     s_pause_req = false;
@@ -376,10 +382,16 @@ static void abort_deal(void)
  *   1. 校验参数
  *   2. 生成发牌计划
  *   3. 清空已发计数
- *   4. phase=HOMING，等 Dealer_Task() 执行
+ *   4. 从第一个发牌工位开始
  */
 bool Dealer_Start(DealMode mode, uint8_t players, uint8_t per_player)
 {
+    if (!Carousel_IsHomed() ||
+        (mode == DEAL_MODE_SEQUENCE_TEST && Carousel_GetAngle() != ANGLE_HOME))
+    {
+        set_error(DEAL_ERR_HOME);
+        return false;
+    }
     if (!Dealer_Validate(mode, players, per_player))
     {
         Motor_Stop(MOTOR_CAROUSEL);
@@ -397,7 +409,7 @@ bool Dealer_Start(DealMode mode, uint8_t players, uint8_t per_player)
         return false;
     }
 
-    s_st.phase = DEAL_HOMING;
+    s_st.phase = DEAL_MOVE;
     s_st.error = DEAL_ERR_NONE;
     s_st.mode = mode;
     s_st.players = s_plan.players;
@@ -424,21 +436,62 @@ bool Dealer_Start(DealMode mode, uint8_t players, uint8_t per_player)
 /**
  * @brief 把 DealStep 翻译成转盘目标角度
  *
- * 玩家 -> Carousel_PlayerAngle(player)
- * 公共牌 -> ANGLE_COMMUNITY (默认 240°)
- * 烧牌   -> ANGLE_BURN      (默认 270°)
+ * 自定义和斗地主在半圆内排玩家。德州另留两个端点，避免玩家与公共牌混堆。
  */
 static int16_t angle_for_step(const DealStep *step)
 {
-    if (step->station == STATION_PLAYER)
+    uint8_t slot = step->player;
+    if (s_st.mode == DEAL_MODE_TEXAS)
     {
-        return Carousel_PlayerAngle(step->player);
+        if (step->station == STATION_BURN) { return CAROUSEL_MIN_DEG; }
+        if (step->station == STATION_COMMUNITY) { return CAROUSEL_MAX_DEG; }
+        if (s_plan.players == 3U && slot < 2U) { slot = 1U - slot; }
+        return Carousel_StationAngle(slot + 1U, s_plan.players + 2U);
     }
     if (step->station == STATION_COMMUNITY)
     {
-        return ANGLE_COMMUNITY;
+        return DDZ_BOTTOM_ANGLE;
     }
-    return ANGLE_BURN;
+    if (s_plan.players == 3U)
+    {
+        /* 以出牌口朝向观察者为准：中、左、右。 */
+        static const int16_t targets[3] = { ANGLE_HOME, CAROUSEL_MAX_DEG, CAROUSEL_MIN_DEG };
+        return targets[slot];
+    }
+    return Carousel_StationAngle(slot, s_plan.players);
+}
+
+/* 转盘移动和收尾回中时，上轮均不送牌。 */
+static bool move_to_station(int16_t target)
+{
+    bool reached;
+    if (s_st.mode != DEAL_MODE_TEXAS)
+    {
+        Motor_Stop(MOTOR_FEED);
+        return Carousel_MoveByPulse(target, &s_stop_req);
+    }
+#if FEED_BRAKE_ON_MOVE
+    Motor_Brake(MOTOR_FEED);
+#endif
+    reached = Carousel_MoveTo(target, &s_stop_req);
+#if FEED_BRAKE_ON_MOVE
+    Motor_Stop(MOTOR_FEED);
+#endif
+    return reached;
+}
+
+static void finish_plan(void)
+{
+    Motor_Stop(MOTOR_FEED);
+    if (s_st.mode == DEAL_MODE_SEQUENCE_TEST)
+    {
+        Motor_Stop(MOTOR_CAROUSEL);
+        /* 测试终点留在右侧；下一局开始前由操作者重新摆中。 */
+        Carousel_InvalidatePosition();
+        s_st.phase = DEAL_DONE;
+        return;
+    }
+    s_st.phase = DEAL_PARK;
 }
 
 /**
@@ -473,7 +526,7 @@ static bool wait_with_stop(uint32_t ms)
  * @brief 发牌状态机主循环
  *
  * 主循环每轮调用一次。每次调用通常只推进一个阶段：
- *   HOMING -> MOVE -> SETTLE -> FEED -> RETRACT -> ...
+ *   MOVE -> SETTLE -> FEED -> RETRACT -> ...
  * 这样 UI 可以在两次调用之间刷新进度，按键也能及时响应。
  *
  * 注意：
@@ -502,27 +555,6 @@ void Dealer_Task(void)
         return;
 
     /* ------------------------------------------------------------------
-     * HOMING：找原点/准备起始角度
-     * 有传感器：Carousel_Home() 会转动找原点。
-     * 无传感器：Carousel_Home() 只确认当前角度，不转动。
-     * ------------------------------------------------------------------ */
-    case DEAL_HOMING:
-        if (!Carousel_Home(&s_stop_req))
-        {
-            if (s_stop_req)
-            {
-                abort_deal();
-            }
-            else
-            {
-                set_error(DEAL_ERR_HOME);
-            }
-            return;
-        }
-        s_st.phase = DEAL_MOVE;
-        return;
-
-    /* ------------------------------------------------------------------
      * MOVE：转盘走到当前步骤的工位
      *
      * step_index 指向 s_plan.steps[] 中的一步。
@@ -539,7 +571,7 @@ void Dealer_Task(void)
         if (s_st.step_index >= s_st.step_count)
         {
             /* 防御性处理：正常流程不会走到这里 */
-            s_st.phase = DEAL_PARK;
+            finish_plan();
             return;
         }
         step = &s_plan.steps[s_st.step_index];
@@ -556,11 +588,7 @@ void Dealer_Task(void)
         }
 
         angle = angle_for_step(step);
-#if FEED_BRAKE_ON_MOVE
-        /* 转盘移动期间给上方发牌轮刹车，防止滑行的摩擦轮被牌带着倒转 */
-        Motor_Brake(MOTOR_FEED);
-#endif
-        if (!Carousel_MoveTo(angle, &s_stop_req))
+        if (!move_to_station(angle))
         {
             if (s_stop_req)
             {
@@ -572,9 +600,6 @@ void Dealer_Task(void)
             }
             return;
         }
-#if FEED_BRAKE_ON_MOVE
-        Motor_Stop(MOTOR_FEED);         /* 到位后松开，发牌时再启动 */
-#endif
         s_st.phase = DEAL_SETTLE;
         return;
 
@@ -607,6 +632,12 @@ void Dealer_Task(void)
      * 发完后 phase=RETRACT，由下一步处理停顿/可选反转。
      * ------------------------------------------------------------------ */
     case DEAL_FEED:
+        /* A short OK during SETTLE may be delivered immediately before FEED. */
+        if (s_pause_req)
+        {
+            s_st.phase = DEAL_PAUSED;
+            return;
+        }
         if (s_st.dealt_cards >= s_st.total_cards)
         {
             set_error(DEAL_ERR_DECK);
@@ -729,12 +760,7 @@ void Dealer_Task(void)
 
         if (s_st.step_index >= s_st.step_count)
         {
-            Motor_Stop(MOTOR_FEED);     /* 最后一张：松开刹车，准备回位/结束 */
-#if DEAL_PARK_AFTER_DONE
-            s_st.phase = DEAL_PARK;
-#else
-            s_st.phase = DEAL_DONE;
-#endif
+            finish_plan();
             return;
         }
 
@@ -747,18 +773,13 @@ void Dealer_Task(void)
         return;
 
     /* ------------------------------------------------------------------
-     * PARK：可选的回位动作
-     *
-     * 当前 DEAL_PARK_AFTER_DONE=0，正常流程不会进这里。
-     * 如果打开，会去 ANGLE_HOME；方向由 CAROUSEL_ALWAYS_FORWARD 决定：
-     *   always_forward=1 -> 正向转到原点，不反转，但可能转很久；
-     *   always_forward=0 -> 最短路径，可能会反向。
+     * PARK：按有符号角差在半圆内回到照片中位，到达后才显示完成。
      * ------------------------------------------------------------------ */
     case DEAL_PARK:
-        (void)Carousel_MoveTo(ANGLE_HOME, &s_stop_req);
-        if (s_stop_req)
+        if (!move_to_station(ANGLE_HOME))
         {
-            abort_deal();
+            if (s_stop_req) { abort_deal(); }
+            else { set_error(DEAL_ERR_MOVE); }
             return;
         }
         s_st.phase = DEAL_DONE;
@@ -779,7 +800,7 @@ void Dealer_Task(void)
  */
 void Dealer_Pause(void)
 {
-    if ((s_st.phase == DEAL_HOMING) || (s_st.phase == DEAL_MOVE) ||
+    if ((s_st.phase == DEAL_MOVE) ||
         (s_st.phase == DEAL_SETTLE) || (s_st.phase == DEAL_FEED) ||
         (s_st.phase == DEAL_RETRACT) || (s_st.phase == DEAL_PARK))
     {

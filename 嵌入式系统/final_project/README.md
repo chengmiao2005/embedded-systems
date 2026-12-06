@@ -1,29 +1,58 @@
-# 自动发牌机 · final_project
+# Automatic playing-card dealer
 
-TM4C123 LaunchPad 控制两台直流减速电机：下方转盘将出牌口对准玩家，上方摩擦轮送牌。ST7735 彩屏和四个按键用于选择斗地主、德州扑克或自定义人数与每人张数。固件从 Keil 移植到 Code Composer Studio，工程结构与 Lab 4 一致。
+A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a player. The other drives the two rollers resting on the top card. Four buttons and an ST7735 display let the operator choose a game, pause a deal and watch its progress.
 
-![发牌机实物：左侧是屏幕、按键和开发板，右侧是上轮和转盘](docs/prototype.jpg)
+<img src="docs/prototype.jpg" alt="The rebuilt magazine with a loaded deck, the LaunchPad, its button board and the TFT display" width="680">
 
-**实物接线：** 上轮接驱动板 MOTOR-A（PE4 → INT1、PE5 → INT2）；下盘接 MOTOR-B（PB6 → INT3、PB7 → INT4）。[完整接线表与排查步骤](docs/接线与排查.md)
+[Public progress report (PDF)](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip) · [Wiring and troubleshooting in Chinese](docs/接线与排查.md)
 
-**验证范围：** 已完成 TI ARM 编译和实物上轮点动测试。当前按时间控制转位和搓牌，没有用传感器逐张确认出牌；界面上的已发张数是程序计数。
+## What the prototype does
 
-## 导入与测试
+| Menu option | Dealing sequence |
+| --- | --- |
+| Dou Dizhu | Deal 17 rounds to three players, one card per player per round. Turn to the bottom-card position at +45° and run three feed cycles there. |
+| Texas Hold’em | Deal two hole cards to each player. The turntable has separate burn-card and community-card positions for the flop, turn and river. |
+| Custom | Set 2–8 players and the cards per player in the menu, within the 52-card deck limit and a cap of 10 per player. The default is 3 players × 3 cards. |
+| Three-card test | Deal one card at each of the center, left and right positions. The magazine finishes on the right for inspection. |
 
-Windows 下已在英文短路径验证构建；如果旧版 TI 编译器在含中文或较长的检出路径中启动失败，可单独把本目录复制到例如 `C:\ccs-work\final_project` 后再导入。
+**What the counter measures.** A card may fail to leave the deck, or two cards may move together. Inter-card friction remains a problem after raising one end of the stack. The current upper roller runs at full drive for 300 ms per feed. Testing a lower roller speed is planned. For a three-by-three deal, count the three piles as well as reading the display.
 
-1. 在 CCS 12 选择 File → Import… → Code Composer Studio → CCS Projects，选择当前 final_project 文件夹，勾选 final_project。保持 Copy projects into workspace 不勾选，点击 Finish。导入后在左侧展开 final_project 并打开 main.c。
-2. 选 Debug 配置，执行 Project → Build Project。目标为 TM4C123GH6PM，编译器 TI ARM 20.2.7.LTS；启动文件、链接脚本和 CCS 版 TivaWare 库都在工程内。
-3. 先断开电机电源再换线。用 LaunchPad 的调试 USB 连接，点击 Debug 下载，点 Resume 运行。首次测试取出纸牌，见接线说明。正常启动时不按键；没有原点开关时，先将转盘对准玩家 1。
+| Deck and side guides | Top-card contact | Lower turntable support |
+| --- | --- | --- |
+| ![Loaded deck in the rebuilt magazine](docs/photos/loaded.jpg) | ![Rubber rollers resting on the top playing card](docs/photos/wheel.jpg) | ![Motor and support beneath the card magazine](docs/photos/under.jpg) |
 
-| 要改什么 | 文件 |
-|---|---|
-| 引脚、单张搓牌时长、转盘速度、传感器开关 | config.h |
-| 上轮独立点动、启动顺序 | main.c |
-| 驱动正反转、停止、刹车 | motor.c |
-| 发牌顺序与每张牌动作、转盘定位 | dealer.c、carousel.c |
-| 按键、系统节拍 | bsp_keys.c、bsp_sys.c |
-| 菜单、显示、字库 | ui.c、st7735.c、gfx.c、font_*.c |
-| CCS 启动、内存分配、下载目标 | tm4c123gh6pm_startup_ccs.c、tm4c123gh6pm.cmd、targetConfigs/ |
+## Run a three-player deal
 
-`driverlib/`、`inc/` 是编译依赖。若 CCS 提示找不到 20.2.7.LTS，在 Preferences → Code Composer Studio → Build → Compilers 注册本机编译器目录。也可用 PowerShell：`& .\tools\build.ps1 -CompilerRoot 'C:\ti\ccs\tools\compiler\ti-cgt-arm_20.2.7.LTS'`（替换为实际路径），生成 `BuildCheck/CardDealer_CCS.out`。
+<img src="docs/photos/menu.jpg" alt="Photograph of the four game options on the working TFT" width="216">
+
+1. Before powering up, aim the card outlet along the base centerline. The controller takes this position as zero. With the outlet facing you, left is +90° and right is −90°.
+2. Set the compensation for the rebuilt magazine. From the main menu, hold **Confirm (SW1/PF4)** for about one second. Use **Up** to change the default **+2 ms** to **+26 ms** in twelve 2 ms steps. Short-press Confirm to apply. A reset restores +2 ms.
+3. Select **自定义 (Custom)**, set three players and three cards per player, then choose **开始发牌 (Start)**. Each round runs center → left → right. The left-to-right sweep passes through the center without feeding there.
+4. While the first few cards are being dealt, tap and release **Confirm**. The controller finishes the current action and pauses at a safe boundary. When the screen shows **已暂停**, tap the same button again to continue. Holding **Back (SW2/PF0)** for about one second terminates the deal. Follow the prompt to realign the magazine afterward.
+
+## Motion timing and verification
+
+In the custom, Dou Dizhu and three-card modes, the lower motor uses a timed pulse for each move. A center-to-left move uses **100 ms** and a left-to-right sweep uses **200 ms**. The motor brakes for **180 ms** after a move and the controller waits another **120 ms** before feeding. Texas Hold’em uses a separate PWM speed profile.
+
+During repeated deals the outlet sometimes stopped to the right of its center mark. The return from the right side required another **16 ms** with the original magazine and **26 ms** after the rebuild. For the rebuilt magazine, this makes the right-to-center drive **126 ms**. Both values were calibrated against the physical centerline. The position estimate has no angle feedback.
+
+The pause fix was tested on a computer using the firmware’s key, timing, dealing and display code. A 65 ms press during the first feed was missed by the earlier build. With the repair, the counter stopped after the first cycle and resumed from the same count on the next short press. A nine-cycle run displayed three completed and six remaining. Tests also covered a three-card bottom deal and long-press termination. The repaired firmware still needs this check on the physical unit.
+
+## Load or build the firmware
+
+| File | Use |
+| --- | --- |
+| [card-dealer-v3.9.out](firmware/card-dealer-v3.9.out) | CCS executable for the TM4C123GH6PM. |
+| [card-dealer-v3.9.bin](firmware/card-dealer-v3.9.bin) | Raw MCU flash image, starting at address `0x00000000`. |
+
+With the board connected through its **DEBUG** USB port, open the supplied [target configuration](targetConfigs/Tiva%20TM4C123GH6PM.ccxml) in CCS 12. Launch the configuration and connect to the Cortex-M4. Under **Run → Load → Load Program**, select the downloaded `.out`, then click **Resume**. Both files contain the same flash payload. The raw image has SHA-256 `30405412f02e9e56eee37b2d1c3f490a04d5497731fd1f0467cf9a2ae5866497`.
+
+To build the source, import the `final_project` folder as a CCS project and select **TI ARM Compiler 20.2.7.LTS**. The [PowerShell build script](tools/build.ps1) also accepts the local compiler directory through `-CompilerRoot` and produces `BuildCheck/CardDealer_CCS.out`. [TI library notices](THIRD_PARTY_NOTICES.txt)
+
+| Firmware source | Responsibility |
+| --- | --- |
+| [config.h](config.h) and [motor.c](motor.c) | Pin assignments, timings, motor direction and braking. |
+| [carousel.c](carousel.c) | Turntable moves and return-to-center compensation. |
+| [dealer.c](dealer.c) | Deal plans, pause boundaries and completed-feed counts. |
+| [bsp_keys.c](bsp_keys.c) and [bsp_sys.c](bsp_sys.c) | Button debouncing and sampling during blocking motor actions. |
+| [ui.c](ui.c) and [st7735.c](st7735.c) | Game selection, paused and running screens, display output. |

@@ -21,13 +21,15 @@ typedef enum
 
 void     Keys_Init(void);
 void     Keys_Scan(void);          /* 主循环里反复调用，内部 5 ms 节流 */
+void     Keys_OnTick(void);        /* RUN 页由 1 ms SysTick 调用，沿用 5 ms 消抖采样 */
+void     Keys_SetRunScan(bool enable);
 KeyEvent Keys_GetEvent(void);      /* 无事件返回 KEY_EVT_NONE */
 bool     Keys_IsDown(uint8_t index); /* 调试用，index: 0=UP 1=DOWN 2=OK 3=BACK */
 
 /**
  * @brief 在电机阻塞动作中轮询“返回键长按”
  *
- * 主循环被 Carousel_MoveTo()/发牌延时阻塞时，Keys_Scan() 不会运行。
+ * 转盘和送牌延时阻塞前台时，返回键仍保留原来的独立停止检测。
  * 在运动循环里每 1 ms 调用本函数，长按 0.9 s 后返回一次 true，
  * 让 Carousel/Dealer 能立即刹车。
  */

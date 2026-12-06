@@ -28,26 +28,14 @@
  * 1. 编译开关
  * ========================================================================== */
 
-/** 转盘是否有回零/原点传感器。没有的话只能开环计时定位。
- *  没有传感器时：上电前手动把转盘转到玩家 1（0°），之后程序会记住角度；
- *  重新上电或急停后需要重新对位。 */
-#define CAROUSEL_HAS_HOME_SWITCH     0
-
 /** 是否有“出牌检测”传感器（光电/微动），1 时按传感器出牌，0 时按时间出牌。 */
 #define CARD_SENSOR_ENABLED          0
-
-/** 发牌结束后是否自动转回原点。
- *  当前设为 0：结束后停在最后一个工位，避免最后一下反转。
- *  设为 1 时，会去 ANGLE_HOME；方向由 CAROUSEL_ALWAYS_FORWARD 决定：
- *      always_forward=1 -> 正向转到原点，不会反转，但可能转很久；
- *      always_forward=0 -> 最短路径，可能会反向。 */
-#define DEAL_PARK_AFTER_DONE         0
 
 /** 开机 Logo 显示时间 (ms)。 */
 #define UI_SPLASH_MS                 700
 
 /** 固件版本号，显示在主菜单右上角，方便确认烧的是哪一版。 */
-#define FW_VERSION                   "V2.9"
+#define FW_VERSION                   "V3.9"
 
 /** 屏幕颜色顺序/方向。若显示红蓝反了改 MADCTL 的 BGR 位；若镜像改 MX/MY。 */
 #define LCD_MADCTL                   0xC8
@@ -110,16 +98,18 @@
  *   INT2 -> PE5
  *
  * 实物板控制端为 INT1 至 INT4，未引出使能跳帽。
- * MOTOR_USE_PWM=0 时四个脚只输出高/低：
+ * 下盘 PB6/PB7 默认使用 PWM0 软启停；上轮 PE4/PE5 保持 GPIO 点动。
+ * 一路电机采用 GPIO 开关驱动时：
  *   正转：IN1=1，IN2=0
  *   反转：IN1=0，IN2=1
  *   刹车：IN1=IN2=1
  *   停止：IN1=IN2=0
- * 转盘角度靠“运行时间 x 全速转速”控制。
+ * 转盘仍按时间估计角度，实际速度要在牌仓装好后标定。
  *
  * 注意：双路 H 桥 的 GND 必须与 LaunchPad 的 GND 共地。
  */
-#define MOTOR_USE_PWM                0       /* 0: IO 开关量；1: 四路 PWM */
+#define MOTOR_USE_PWM                0       /* 上方发牌轮：0 GPIO，1 PWM */
+#define CAROUSEL_USE_PWM             1       /* 下方转盘：1 PWM 软启停，0 恢复 GPIO */
 
 #define CAROUSEL_PWM_BASE            PWM0_BASE
 #define CAROUSEL_PWM_GEN             PWM_GEN_0
@@ -153,18 +143,14 @@
 
 /** PWM 频率 = 80MHz / 4000 = 20 kHz，避开 双路 H 桥 的可听噪声区。 */
 #define MOTOR_PWM_PERIOD             4000U
-#define MOTOR_PWM_CLOCK_DIV          PWM_SYSCLK_DIV_1
+#define MOTOR_PWM_CLOCK_DIV          SYSCTL_PWMDIV_1
 
 /* ==========================================================================
  * 5. 传感器
  * ==========================================================================
- * PE2 -> 转盘原点/回零传感器（可选；当前 CAROUSEL_HAS_HOME_SWITCH=0 不接）
+ * PE2 预留。当前下盘无角度反馈，上电前由操作人对准照片中位。
  * PE3 -> 出牌检测（到 GND，内部上拉，低有效），CARD_SENSOR_ENABLED=0 时不使用
  */
-#define HOME_PORT                    GPIO_PORTE_BASE
-#define HOME_PIN                     GPIO_PIN_2
-#define HOME_ACTIVE_LOW              1
-
 #define CARD_SENSOR_PORT             GPIO_PORTE_BASE
 #define CARD_SENSOR_PIN              GPIO_PIN_3
 #define CARD_SENSOR_ACTIVE_LOW       1
@@ -172,55 +158,51 @@
 /* ==========================================================================
  * 6. 转盘工位角度
  * ==========================================================================
- * 默认按 12 工位、每 30 度一个工位设计：
- *   玩家 1..8 : 0, 30, 60, 90, 120, 150, 180, 210 度
- *   公共牌区  : 240 度
- *   烧牌/弃牌 : 270 度
- *   原点      : 300 度（无原点传感器时用 0° 停靠）
- * 如果你的转盘不是 30 度分度，只改下面的宏或直接改 Carousel_AngleForStation()。
+ * 以照片中的牌仓朝向为 0°，全部目标和移动路径在左右各 90° 内。
+ * 自定义和斗地主均匀分配玩家；德州在两个端点另留烧牌和公共牌位。
  */
-#define CAROUSEL_PLAYER_STEP_DEG     30
-#define CAROUSEL_MAX_PLAYERS         8
-
-/** 转盘是否只朝一个方向转（1=永远正转，不反向）。
- *  现在设为 0：下方转盘仍走最短路径，4→起始点可以反转；
- *  上方发牌轮由 FEED_BRAKE_ON_MOVE 在转盘移动时刹住，不跟着反转。 */
-#define CAROUSEL_ALWAYS_FORWARD      0
-
-#define ANGLE_COMMUNITY              240
-#define ANGLE_BURN                   270
-/* 有原点传感器时，原点在 300°；没有传感器时，用 0°（玩家 1）作为起始对位点。 */
-#if CAROUSEL_HAS_HOME_SWITCH
-#define ANGLE_HOME                   300
-#else
+#define CAROUSEL_MIN_DEG             (-90)
+#define CAROUSEL_MAX_DEG             90
 #define ANGLE_HOME                   0
-#endif
+#define DDZ_BOTTOM_ANGLE             45      /* 按本机实测视角，位于中间玩家和左侧玩家之间 */
+#define CAROUSEL_MAX_PLAYERS         8
 
 /* ==========================================================================
  * 7. 转盘运动标定参数
  * ==========================================================================
- * MOTOR_USE_PWM=0 时，CAROUSEL_DEG_PER_SEC 是“全速”实测转速；
- * MOTOR_USE_PWM=1 时，它是 CAROUSEL_RUN_PWM 占空比下的巡航转速。
+ * 两个方向在当前巡航占空比下分别标定；默认转速为估算初值。
  */
-#define CAROUSEL_RUN_PWM             65      /* %，仅 PWM 模式使用 */
-#define CAROUSEL_MIN_PWM             32      /* %，仅 PWM 模式使用 */
-#if MOTOR_USE_PWM
-#define CAROUSEL_DEG_PER_SEC         80      /* 度/秒，@ CAROUSEL_RUN_PWM（巡航段） */
-#define CAROUSEL_RAMP_COMP_MS        80      /* 软启动/停止造成的行程补偿时间 */
+#define CAROUSEL_RUN_PWM             65U     /* 下盘巡航占空比 */
+#if CAROUSEL_USE_PWM
+#define CAROUSEL_FWD_DEG_PER_SEC     78U     /* 65% 巡航正向，度/秒，需实测 */
+#define CAROUSEL_REV_DEG_PER_SEC     78U     /* 65% 巡航反向，度/秒，需实测 */
 #else
-#define CAROUSEL_DEG_PER_SEC         120     /* 度/秒，全速（需按实机标定） */
-#define CAROUSEL_RAMP_COMP_MS        0       /* IO 开关量没有 PWM 软启动 */
+#define CAROUSEL_FWD_DEG_PER_SEC     120U    /* GPIO 全速正向 */
+#define CAROUSEL_REV_DEG_PER_SEC     120U    /* GPIO 全速反向 */
 #endif
-#define CAROUSEL_ACCEL_MS            180     /* 仅 PWM 模式的软启动/软停止时间 */
+#define CAROUSEL_MIN_PWM             50U     /* 制动前的最低占空比 */
+#define CAROUSEL_DECEL_MS            220U    /* 靠近目标时减速，短行程自动缩短 */
+#define CAROUSEL_JOG_MS              100U    /* 实机单次点动约 90° */
+#define CAROUSEL_SWEEP_MS            200U    /* 连续 180° 的初值，可独立标定 */
+#define CAROUSEL_RETURN_TRIM_DEFAULT_MS  2   /* 右端回中时向左多走一点，按实测值校准 */
+#define CAROUSEL_RETURN_TRIM_STEP_MS     2
+#define CAROUSEL_RETURN_TRIM_LIMIT_MS    30
+#if CAROUSEL_RETURN_TRIM_DEFAULT_MS < -CAROUSEL_RETURN_TRIM_LIMIT_MS || CAROUSEL_RETURN_TRIM_DEFAULT_MS > CAROUSEL_RETURN_TRIM_LIMIT_MS || CAROUSEL_RETURN_TRIM_LIMIT_MS >= CAROUSEL_JOG_MS
+#error Invalid carousel return trim range.
+#endif
+#if CAROUSEL_JOG_MS < 1 || CAROUSEL_SWEEP_MS < CAROUSEL_JOG_MS
+#error Check carousel quarter-turn and half-turn times.
+#endif
+#define CAROUSEL_START_MS            100U    /* PWM 换位的起步上限，与点动标定分开 */
+#if CAROUSEL_FWD_DEG_PER_SEC < 1 || CAROUSEL_REV_DEG_PER_SEC < 1
+#error Carousel speeds must be positive.
+#endif
+#if CAROUSEL_MIN_PWM < 1 || CAROUSEL_MIN_PWM > CAROUSEL_RUN_PWM || CAROUSEL_RUN_PWM > 100
+#error Check carousel end and cruise duty settings.
+#endif
 #define CAROUSEL_BRAKE_MS            180     /* 双路 H 桥 双高刹车时间 */
 #define CAROUSEL_SETTLE_MS           250     /* 停稳后再发牌 */
 #define CAROUSEL_MOVE_TIMEOUT_MS     6000    /* 单次移动的额外保护时间 */
-
-#define CAROUSEL_HOME_PWM            30      /* 找原点转速 */
-#define CAROUSEL_HOME_BACKOFF_PWM    30      /* 原点已压住时先退出的转速 */
-#define CAROUSEL_HOME_DIR            (-1)    /* -1: 逆时针找原点, +1: 顺时针 */
-#define CAROUSEL_HOME_TIMEOUT_MS     15000   /* 找原点超时 */
-#define CAROUSEL_HOME_DEBOUNCE_MS    4
 
 /* ==========================================================================
  * 8. 发牌摩擦轮参数
@@ -256,7 +238,7 @@
  * ========================================================================== */
 #define DEAL_MAX_STEPS               96
 #define DEAL_MIN_PLAYERS             1
-#define DEAL_MAX_PLAYERS             8       /* 受转盘 8 个玩家工位限制 */
+#define DEAL_MAX_PLAYERS             CAROUSEL_MAX_PLAYERS
 #define DEAL_MAX_PER_PLAYER          10
 #define DEAL_DECK_SIZE_STANDARD      52
 #define DEAL_DECK_SIZE_DOUDIZHU      54
@@ -273,7 +255,7 @@
 
 /* UI 默认参数 */
 #define UI_DEFAULT_TEXAS_PLAYERS     6
-#define UI_DEFAULT_CUSTOM_PLAYERS    4
-#define UI_DEFAULT_CUSTOM_PER        5
+#define UI_DEFAULT_CUSTOM_PLAYERS    3
+#define UI_DEFAULT_CUSTOM_PER        3
 
 #endif /* CONFIG_H */

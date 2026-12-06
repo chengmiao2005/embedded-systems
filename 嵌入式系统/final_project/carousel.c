@@ -1,7 +1,6 @@
 /**
  * @file    carousel.c
- * @brief   转盘回零与角度定位
- * 
+ * @brief   固定中位的半圈转盘。角度按已确认的中位和电机运行时间估计。
  */
 #include "carousel.h"
 
@@ -10,111 +9,49 @@
 #include "bsp_keys.h"
 #include "motor.h"
 
-#include "inc/hw_memmap.h"
-#include "driverlib/gpio.h"
-#include "driverlib/sysctl.h"
-
-static int16_t s_angle = 0;
-static bool    s_homed = false;
-
-#if CAROUSEL_HAS_HOME_SWITCH
-static uint8_t s_home_last = 0U;
-static uint8_t s_home_cnt = 0U;
-static uint8_t s_home_stable = 0U;
+#if CAROUSEL_MIN_DEG >= ANGLE_HOME || CAROUSEL_MAX_DEG <= ANGLE_HOME || (CAROUSEL_MAX_DEG - CAROUSEL_MIN_DEG) > 180
+#error Invalid carousel operating arc.
 #endif
 
-static int16_t wrap360(int32_t a)
-{
-    a %= 360;
-    if (a < 0)
-    {
-        a += 360;
-    }
-    return (int16_t)a;
-}
-
-#if !CAROUSEL_ALWAYS_FORWARD
-static int16_t shortest_delta(int16_t from, int16_t to)
-{
-    int16_t d = (int16_t)(wrap360((int32_t)to - from));
-
-    if (d > 180)
-    {
-        d = (int16_t)(d - 360);
-    }
-    return d;
-}
-#endif
-
-static int16_t move_delta(int16_t from, int16_t to)
-{
-#if CAROUSEL_ALWAYS_FORWARD
-    return wrap360((int32_t)to - from);
-#else
-    return shortest_delta(from, to);
-#endif
-}
-
-#if CAROUSEL_HAS_HOME_SWITCH
-static bool home_raw(void)
-{
-    uint32_t v = GPIOPinRead(HOME_PORT, HOME_PIN) & HOME_PIN;
-#if HOME_ACTIVE_LOW
-    return (v == 0U);
-#else
-    return (v != 0U);
-#endif
-}
-
-static bool home_active(void)
-{
-    uint8_t raw = home_raw() ? 1U : 0U;
-
-    if (raw == s_home_last)
-    {
-        if (s_home_cnt < CAROUSEL_HOME_DEBOUNCE_MS)
-        {
-            s_home_cnt++;
-        }
-    }
-    else
-    {
-        s_home_cnt = 0U;
-        s_home_last = raw;
-    }
-
-    if (s_home_cnt >= CAROUSEL_HOME_DEBOUNCE_MS)
-    {
-        s_home_stable = raw;
-    }
-    return (s_home_stable != 0U);
-}
-#endif
+static int16_t s_angle = ANGLE_HOME;
+static bool s_position_known = false;
+static int16_t s_return_trim_ms = CAROUSEL_RETURN_TRIM_DEFAULT_MS;
 
 void Carousel_Init(void)
 {
-    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOE);
-    while (!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOE)) { }
-
-    GPIOPinTypeGPIOInput(GPIO_PORTE_BASE, HOME_PIN);
-    GPIOPadConfigSet(GPIO_PORTE_BASE, HOME_PIN,
-                     GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
-
-#if CAROUSEL_HAS_HOME_SWITCH
-    s_home_last = home_raw() ? 1U : 0U;
-    s_home_stable = s_home_last;
-    s_home_cnt = CAROUSEL_HOME_DEBOUNCE_MS;
-#endif
-
-    s_angle = 0;
-    s_homed = false;
+    /* 操作者已在上电前摆好中位。只登记坐标，保持电机停止。 */
+    s_return_trim_ms = CAROUSEL_RETURN_TRIM_DEFAULT_MS;
+    Carousel_ConfirmCenter();
 }
 
-int16_t Carousel_PlayerAngle(uint8_t player_index)
+void Carousel_ConfirmCenter(void)
 {
-    int16_t a = (int16_t)((int16_t)player_index * CAROUSEL_PLAYER_STEP_DEG);
+    Motor_Stop(MOTOR_CAROUSEL);
+    s_angle = ANGLE_HOME;
+    s_position_known = true;
+}
 
-    return wrap360(a);
+void Carousel_InvalidatePosition(void)
+{
+    s_position_known = false;
+}
+
+int16_t Carousel_StationAngle(uint8_t slot_index, uint8_t slot_count)
+{
+    int32_t span = CAROUSEL_MAX_DEG - CAROUSEL_MIN_DEG;
+    int32_t divisions;
+
+    if (slot_index >= slot_count || slot_count > CAROUSEL_MAX_PLAYERS + 2U)
+    {
+        return CAROUSEL_MAX_DEG + 1; /* MoveTo 会拒绝无效工位。 */
+    }
+    if (slot_count == 1U)
+    {
+        return ANGLE_HOME;
+    }
+    divisions = (int32_t)slot_count - 1;
+    return (int16_t)(CAROUSEL_MIN_DEG +
+                     (span * slot_index + divisions / 2) / divisions);
 }
 
 int16_t Carousel_GetAngle(void)
@@ -122,110 +59,148 @@ int16_t Carousel_GetAngle(void)
     return s_angle;
 }
 
+int16_t Carousel_GetReturnTrim(void)
+{
+    return s_return_trim_ms;
+}
+
+bool Carousel_SetReturnTrim(int16_t ms)
+{
+    if (ms < -CAROUSEL_RETURN_TRIM_LIMIT_MS || ms > CAROUSEL_RETURN_TRIM_LIMIT_MS)
+    {
+        return false;
+    }
+    s_return_trim_ms = ms;
+    return true;
+}
+
 bool Carousel_IsHomed(void)
 {
-    return s_homed;
+    return s_position_known;
 }
 
 bool Carousel_Home(volatile bool *abort)
 {
-#if CAROUSEL_HAS_HOME_SWITCH
-    uint32_t t0;
-    /* 如果原点传感器已经压住，先反方向退出来，保证每次都在下降沿停，
-       这样重复精度最好。 */
-    if (home_active())
-    {
-        int16_t backoff = (CAROUSEL_HOME_DIR < 0) ?
-                          (int16_t)CAROUSEL_HOME_BACKOFF_PWM :
-                          (int16_t)(-CAROUSEL_HOME_BACKOFF_PWM);
+    return Carousel_MoveTo(ANGLE_HOME, abort);
+}
 
-        Motor_Run(MOTOR_CAROUSEL, backoff);
-        t0 = Millis();
-        while (home_active())
-        {
-            if (Keys_BackLongHeld() && (abort != 0))
-            {
-                *abort = true;
-            }
-            if ((abort != 0) && (*abort))
-            {
-                Motor_Brake(MOTOR_CAROUSEL);
-                Delay_ms(CAROUSEL_BRAKE_MS);
-                s_homed = false;
-                return false;
-            }
-            if ((Millis() - t0) > CAROUSEL_HOME_TIMEOUT_MS)
-            {
-                Motor_Brake(MOTOR_CAROUSEL);
-                Delay_ms(CAROUSEL_BRAKE_MS);
-                s_homed = false;
-                return false;
-            }
-            Delay_ms(1);
-        }
-        Motor_Brake(MOTOR_CAROUSEL);
-        Delay_ms(120);
+static bool stop_requested(volatile bool *abort)
+{
+    if (Keys_BackLongHeld())
+    {
+        if (abort != 0) { *abort = true; }
+        return true;
     }
+    return (abort != 0) && *abort;
+}
 
-    Motor_Run(MOTOR_CAROUSEL, (int16_t)(CAROUSEL_HOME_DIR * CAROUSEL_HOME_PWM));
-    t0 = Millis();
-    while (!home_active())
+static bool interrupted_move(void)
+{
+    Motor_Brake(MOTOR_CAROUSEL);
+    Delay_ms(CAROUSEL_BRAKE_MS);
+    Motor_Stop(MOTOR_CAROUSEL);
+    Carousel_InvalidatePosition();
+    return false;
+}
+
+static bool jog_wait(uint32_t ms, volatile bool *abort)
+{
+    uint32_t t0 = Millis();
+    while (Millis() - t0 < ms)
     {
-        if (Keys_BackLongHeld() && (abort != 0))
-        {
-            *abort = true;
-        }
-        if ((abort != 0) && (*abort))
-        {
-            Motor_Brake(MOTOR_CAROUSEL);
-            Delay_ms(CAROUSEL_BRAKE_MS);
-            s_homed = false;
-            return false;
-        }
-        if ((Millis() - t0) > CAROUSEL_HOME_TIMEOUT_MS)
-        {
-            Motor_Brake(MOTOR_CAROUSEL);
-            Delay_ms(CAROUSEL_BRAKE_MS);
-            s_homed = false;
-            return false;
-        }
+        if (abort && stop_requested(abort)) { return false; }
         Delay_ms(1);
     }
-
-    Motor_Brake(MOTOR_CAROUSEL);
-    Delay_ms(CAROUSEL_BRAKE_MS);
-
-    s_angle = ANGLE_HOME;
-    s_homed = true;
     return true;
-#else
-    (void)abort;
+}
+
+/* 在整个移动时间内保持同一方向，只在终点或收到停止请求时制动。 */
+static bool drive_pulse(bool positive, uint32_t run_ms, volatile bool *abort)
+{
+    bool finished;
+    Motor_Run(MOTOR_CAROUSEL, positive ? 100 : -100);
+    if (!jog_wait(run_ms, abort)) { return interrupted_move(); }
     Motor_Brake(MOTOR_CAROUSEL);
-    Delay_ms(CAROUSEL_BRAKE_MS);
-    /* 没有原点传感器：
-     * - 第一次上电时约定转盘停在玩家 1（0°），之后保留程序跟踪的角度；
-     * - 这样一局结束停靠到 0° 后，下一局不会把物理位置误认为 0°。
-     * - 重新上电或急停后必须手动把转盘转回玩家 1。 */
-    if (!s_homed)
+    finished = jog_wait(CAROUSEL_BRAKE_MS, abort);
+    Motor_Stop(MOTOR_CAROUSEL);
+    return finished;
+}
+
+void Carousel_TestJog(bool positive)
+{
+    Carousel_InvalidatePosition();
+    (void)drive_pulse(positive, CAROUSEL_JOG_MS, 0);
+}
+
+bool Carousel_MoveByPulse(int16_t target, volatile bool *abort)
+{
+    int16_t delta;
+    uint32_t degrees, run_ms;
+    if (!s_position_known || target < CAROUSEL_MIN_DEG || target > CAROUSEL_MAX_DEG)
     {
-        s_angle = 0;
+        return false;
     }
-    s_homed = true;
+    if (stop_requested(abort))
+    {
+        Carousel_InvalidatePosition();
+        return false;
+    }
+    delta = target - s_angle;
+    if (delta == 0) { return true; }
+
+    /* 按 0°、90°、180° 的标定时间插值，支持任意人数及 45° 底牌位。 */
+    degrees = (uint32_t)((delta > 0) ? delta : -delta);
+    if (degrees <= 90U)
+    {
+        run_ms = (degrees * CAROUSEL_JOG_MS + 45U) / 90U;
+    }
+    else
+    {
+        run_ms = CAROUSEL_JOG_MS +
+                 ((degrees - 90U) * (CAROUSEL_SWEEP_MS - CAROUSEL_JOG_MS) + 45U) / 90U;
+    }
+    /* 右端往左回到中位与中位往左到端点可有不同的负载，单独标定回程。 */
+    if (s_angle == CAROUSEL_MIN_DEG && target == ANGLE_HOME && degrees == 90U)
+    {
+        run_ms = (uint32_t)((int32_t)run_ms + s_return_trim_ms);
+    }
+    if (run_ms == 0U) { run_ms = 1U; }
+    if (!drive_pulse(delta > 0, run_ms, abort))
+    {
+        Carousel_InvalidatePosition();
+        return false;
+    }
+    s_angle = target;
     return true;
-#endif
 }
 
 bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
 {
-    int16_t target = wrap360(angle_deg);
-    int16_t delta = move_delta(s_angle, target);
+    int16_t delta;
     int16_t dir;
     uint16_t mag;
     uint32_t duration;
     uint32_t t0;
     uint32_t elapsed;
-    uint16_t ramp;
+    uint32_t speed;
+    uint16_t duty = CAROUSEL_RUN_PWM;
+#if CAROUSEL_USE_PWM
+    uint32_t start_ms;
+    uint32_t ramp;
+    uint32_t remaining;
+#endif
 
+    if (!s_position_known || angle_deg < CAROUSEL_MIN_DEG || angle_deg > CAROUSEL_MAX_DEG)
+    {
+        return false;
+    }
+    if (stop_requested(abort))
+    {
+        Carousel_InvalidatePosition();
+        return false;
+    }
+    /* 端点往返必须穿过中位，禁止按圆周取模或从背面绕回。 */
+    delta = angle_deg - s_angle;
     if (delta == 0)
     {
         return true;
@@ -234,78 +209,75 @@ bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
     dir = (delta > 0) ? 1 : -1;
     mag = (uint16_t)((delta > 0) ? delta : -delta);
 
-    duration = ((uint32_t)mag * 1000U) / (uint32_t)CAROUSEL_DEG_PER_SEC;
-    duration += CAROUSEL_RAMP_COMP_MS;
-    if (duration < 120U)
+    speed = (dir > 0) ? CAROUSEL_FWD_DEG_PER_SEC : CAROUSEL_REV_DEG_PER_SEC;
+    duration = ((uint32_t)mag * 1000U + speed / 2U) / speed;
+    if (duration == 0U)
     {
-        duration = 120U;
+        duration = 1U;
     }
 
-    ramp = CAROUSEL_ACCEL_MS;
-    if (ramp > (duration / 2U))
-    {
-        ramp = (uint16_t)(duration / 2U);
-    }
-    if (ramp < 1U)
-    {
-        ramp = 1U;
-    }
+#if CAROUSEL_USE_PWM
+    /* duration 初值是在巡航占空比下的时间。短行程最多花一半等效行程起步。 */
+    start_ms = duration * CAROUSEL_RUN_PWM / 200U;
+    if (start_ms > CAROUSEL_START_MS) { start_ms = CAROUSEL_START_MS; }
+    /* 全幅段已经计入本次行程，扣掉它相对巡航多给的驱动时间。 */
+    duration -= (start_ms * (100U - CAROUSEL_RUN_PWM) +
+                 CAROUSEL_RUN_PWM / 2U) / CAROUSEL_RUN_PWM;
+    ramp = CAROUSEL_DECEL_MS;
+    if (ramp > duration - start_ms) { ramp = duration - start_ms; }
+    duration += (ramp * (CAROUSEL_RUN_PWM - CAROUSEL_MIN_PWM) +
+                 CAROUSEL_RUN_PWM) / (2U * CAROUSEL_RUN_PWM);
+#endif
 
     t0 = Millis();
     for (;;)
     {
-        uint16_t pwm;
-
-        if (Keys_BackLongHeld() && (abort != 0))
+        if (stop_requested(abort))
         {
-            *abort = true;
-        }
-        if ((abort != 0) && (*abort))
-        {
-            Motor_Brake(MOTOR_CAROUSEL);
-            Delay_ms(CAROUSEL_BRAKE_MS);
-            s_homed = false;
-            return false;
+            return interrupted_move();
         }
 
         elapsed = Millis() - t0;
         if (elapsed > (duration + CAROUSEL_MOVE_TIMEOUT_MS))
         {
-            Motor_Brake(MOTOR_CAROUSEL);
-            Delay_ms(CAROUSEL_BRAKE_MS);
-            s_homed = false;
-            return false;
+            return interrupted_move();
         }
         if (elapsed >= duration)
         {
             break;
         }
 
-        if (elapsed < ramp)
+#if CAROUSEL_USE_PWM
+        remaining = duration - 1U - elapsed;
+        if (elapsed < start_ms)
         {
-            pwm = (uint16_t)(CAROUSEL_MIN_PWM +
-                  ((uint32_t)(CAROUSEL_RUN_PWM - CAROUSEL_MIN_PWM) * elapsed) / ramp);
+            duty = 100U; /* Motor_Run 通过 GPIO 输出与方向点动相同的电平。 */
         }
-        else if (elapsed > (duration - ramp))
+        else if (remaining < ramp)
         {
-            pwm = (uint16_t)(CAROUSEL_MIN_PWM +
-                  ((uint32_t)(CAROUSEL_RUN_PWM - CAROUSEL_MIN_PWM) *
-                   (duration - elapsed)) / ramp);
+            duty = (uint16_t)(CAROUSEL_MIN_PWM +
+                   ((CAROUSEL_RUN_PWM - CAROUSEL_MIN_PWM) * remaining + ramp / 2U) / ramp);
         }
         else
         {
-            pwm = CAROUSEL_RUN_PWM;
+            duty = CAROUSEL_RUN_PWM;
         }
-
-        Motor_Run(MOTOR_CAROUSEL, (int16_t)(dir * (int16_t)pwm));
+#endif
+        Motor_Run(MOTOR_CAROUSEL, (int16_t)(dir * (int16_t)duty));
         Delay_ms(1);
     }
 
     Motor_Brake(MOTOR_CAROUSEL);
-    Delay_ms(CAROUSEL_BRAKE_MS);
-    Delay_ms(CAROUSEL_SETTLE_MS);
+    t0 = Millis();
+    while (Millis() - t0 < CAROUSEL_BRAKE_MS + CAROUSEL_SETTLE_MS)
+    {
+        if (stop_requested(abort))
+        {
+            return interrupted_move();
+        }
+        Delay_ms(1);
+    }
 
-    s_angle = target;
-    s_homed = true;
+    s_angle = angle_deg;
     return true;
 }

@@ -3,6 +3,7 @@
  * @brief   系统时钟与毫秒节拍
  */
 #include "bsp_sys.h"
+#include "bsp_keys.h"
 #include "config.h"
 
 #include "inc/hw_memmap.h"
@@ -16,6 +17,7 @@ static volatile uint32_t s_millis = 0U;
 void SysTick_Handler(void)
 {
     s_millis++;
+    Keys_OnTick();
 }
 
 void System_Init(void)

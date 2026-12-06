@@ -43,12 +43,14 @@ typedef struct
     uint32_t down_ms;
 } KeyState;
 
-static KeyState s_keys[KEY_COUNT];
-static uint32_t s_last_scan = 0U;
+static volatile KeyState s_keys[KEY_COUNT];
+static volatile uint32_t s_last_scan = 0U;
 
-static KeyEvent s_queue[KEY_QUEUE_LEN];
-static uint8_t  s_q_head = 0U;
-static uint8_t  s_q_tail = 0U;
+/* Only one producer: the foreground outside RUN, SysTick on the running screen. */
+static volatile KeyEvent s_queue[KEY_QUEUE_LEN];
+static volatile uint8_t s_q_head = 0U;
+static volatile uint8_t s_q_tail = 0U;
+static volatile bool s_run_scan = false;
 
 static void queue_push(KeyEvent evt)
 {
@@ -101,7 +103,7 @@ void Keys_Init(void)
     s_last_scan = Millis();
 }
 
-void Keys_Scan(void)
+static void scan_debounced(void)
 {
     uint32_t now = Millis();
     uint8_t  i;
@@ -145,6 +147,33 @@ void Keys_Scan(void)
         {
             s_keys[i].long_sent = 1U;
             queue_push(s_hw[i].long_evt);
+        }
+    }
+}
+
+void Keys_Scan(void)
+{
+    if (!s_run_scan) { scan_debounced(); }
+}
+
+void Keys_OnTick(void)
+{
+    if (s_run_scan) { scan_debounced(); }
+}
+
+void Keys_SetRunScan(bool enable)
+{
+    if (s_run_scan == enable) { return; }
+    s_run_scan = enable;
+    if (!enable)
+    {
+        /* No ISR producer now. A tap from RUN must not resume or start a new deal. */
+        s_q_tail = s_q_head;
+        if (s_keys[2].stable || key_raw_down(2U))
+        {
+            s_keys[2].stable = 1U;
+            s_keys[2].count = 0U;
+            s_keys[2].long_sent = 1U; /* Wait for release before accepting a fresh OK. */
         }
     }
 }
