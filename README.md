@@ -8,7 +8,11 @@ A geared motor turns the card magazine toward a player. Once the magazine has st
 
 <a href="嵌入式系统/final_project/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
 
-[Project and controls](嵌入式系统/final_project/) · [Public progress report (PDF)](嵌入式系统/final_project/docs/report/progress-report.pdf) · [Report source (LaTeX)](嵌入式系统/final_project/docs/report/latex-source.zip) · [CCS firmware](嵌入式系统/final_project/firmware/card-dealer-v3.9.out) · [接线与调试](嵌入式系统/final_project/docs/接线与排查.md)
+**Final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip)
+
+**Progress report** · [PDF](嵌入式系统/final_project/docs/report/progress-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/latex-source.zip)
+
+[Project and controls](嵌入式系统/final_project/) · [CCS firmware](嵌入式系统/final_project/firmware/card-dealer-v3.9.out) · [接线与调试](嵌入式系统/final_project/docs/接线与排查.md)
 
 The menu supports Dou Dizhu, Texas Hold’em, custom deals and a three-card test. In the latest build, the confirm key can request a pause during a motor action. A second press resumes the same deal. The project notes describe how this was tested and which checks still require the prototype.
 

@@ -4,7 +4,11 @@ A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a p
 
 <img src="docs/prototype.jpg" alt="The rebuilt magazine with a loaded deck, the LaunchPad, its button board and the TFT display" width="680">
 
-[Public progress report (PDF)](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip) · [Wiring and troubleshooting in Chinese](docs/接线与排查.md)
+**Final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip)
+
+**Progress report** · [PDF](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip)
+
+[Wiring and troubleshooting in Chinese](docs/接线与排查.md)
 
 ## What the prototype does
 
