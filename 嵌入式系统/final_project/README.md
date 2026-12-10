@@ -6,6 +6,8 @@ A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a p
 
 **Final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip)
 
+Section 5.1 follows the motor command for a return to centre and the counter that keeps all three reserve cards at one station. Appendices C–F trace motor timing, player order, pause and resume, and the on-screen count. Each code listing links to the corresponding firmware lines.
+
 **Progress report** · [PDF](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip)
 
 [Wiring and troubleshooting in Chinese](docs/接线与排查.md)
