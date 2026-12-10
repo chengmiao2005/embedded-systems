@@ -4,7 +4,7 @@ A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a p
 
 <img src="docs/prototype.jpg" alt="The rebuilt magazine with a loaded deck, the LaunchPad, its button board and the TFT display" width="680">
 
-**Final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip)
+**Final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](docs/media/dealer-demo.mp4)
 
 Section 5.1 follows the motor command for a return to centre and the counter that keeps all three reserve cards at one station. Appendices C–F trace motor timing, player order, pause and resume, and the on-screen count. Each code listing links to the corresponding firmware lines.
 

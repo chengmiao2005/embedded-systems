@@ -8,7 +8,7 @@ A geared motor turns the card magazine toward a player. Once the magazine has st
 
 <a href="嵌入式系统/final_project/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
 
-**Final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip)
+**Final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](嵌入式系统/final_project/docs/media/dealer-demo.mp4)
 
 **Progress report** · [PDF](嵌入式系统/final_project/docs/report/progress-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/latex-source.zip)
 
