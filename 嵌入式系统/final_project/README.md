@@ -4,11 +4,13 @@ A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a p
 
 <img src="docs/prototype.jpg" alt="The rebuilt magazine with a loaded deck, the LaunchPad, its button board and the TFT display" width="680">
 
-**Final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](docs/media/dealer-demo.mp4)
+**Current report and recordings** · [Word report, revised 12 December 2026](docs/report/progress-report.docx) · [Five videos with timestamps and three bench photos](docs/media/README.md)
+
+**Earlier final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](docs/media/dealer-demo.mp4)
 
 Section 5.1 follows the motor command for a return to centre and the counter that keeps all three reserve cards at one station. Appendices C–F trace motor timing, player order, pause and resume, and the on-screen count. Each code listing links to the corresponding firmware lines.
 
-**Progress report** · [PDF](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip)
+**Earlier progress report** · [PDF](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip)
 
 [Wiring and troubleshooting in Chinese](docs/接线与排查.md)
 
@@ -42,7 +44,7 @@ In the custom, Dou Dizhu and three-card modes, the lower motor uses a timed puls
 
 During repeated deals the outlet sometimes stopped to the right of its center mark. The return from the right side required another **16 ms** with the original magazine and **26 ms** after the rebuild. For the rebuilt magazine, this makes the right-to-center drive **126 ms**. Both values were calibrated against the physical centerline. The position estimate has no angle feedback.
 
-The pause fix was tested on a computer using the firmware’s key, timing, dealing and display code. A 65 ms press during the first feed was missed by the earlier build. With the repair, the counter stopped after the first cycle and resumed from the same count on the next short press. A nine-cycle run displayed three completed and six remaining. Tests also covered a three-card bottom deal and long-press termination. The repaired firmware still needs this check on the physical unit.
+The pause fix was tested on a computer using the firmware’s key, timing, dealing and display code. A 65 ms press during the first feed was missed by the earlier build. With the repair, the counter stopped after the first cycle and resumed from the same count on the next short press. A nine-cycle run displayed three completed and six remaining. Tests also covered a three-card bottom deal and long-press termination. A separate empty-hopper recording now shows the board pausing after the third cycle. Following a second short Confirm press, the counter advances to four and eventually to nine. Watch the [pause and resume recording](docs/media/pause-resume.mp4) from 10 to 25 s. A loaded trial with pile counts is still needed to measure delivery reliability.
 
 ## Load or build the firmware
 

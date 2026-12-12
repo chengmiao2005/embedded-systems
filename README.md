@@ -8,13 +8,15 @@ A geared motor turns the card magazine toward a player. Once the magazine has st
 
 <a href="嵌入式系统/final_project/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
 
-**Final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](嵌入式系统/final_project/docs/media/dealer-demo.mp4)
+**Current report and recordings** · [Word report, revised 12 December 2026](嵌入式系统/final_project/docs/report/progress-report.docx) · [Five videos with timestamps and three bench photos](嵌入式系统/final_project/docs/media/README.md)
 
-**Progress report** · [PDF](嵌入式系统/final_project/docs/report/progress-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/latex-source.zip)
+**Earlier final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](嵌入式系统/final_project/docs/media/dealer-demo.mp4)
+
+**Earlier progress report** · [PDF](嵌入式系统/final_project/docs/report/progress-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/latex-source.zip)
 
 [Project and controls](嵌入式系统/final_project/) · [CCS firmware](嵌入式系统/final_project/firmware/card-dealer-v3.9.out) · [接线与调试](嵌入式系统/final_project/docs/接线与排查.md)
 
-The menu supports Dou Dizhu, Texas Hold’em, custom deals and a three-card test. In the latest build, the confirm key can request a pause during a motor action. A second press resumes the same deal. The project notes describe how this was tested and which checks still require the prototype.
+The menu supports Dou Dizhu, Texas Hold’em, custom deals and a three-card test. In the latest build, the confirm key can request a pause during a motor action. A second press resumes the same deal. In the empty-hopper recording the controller pauses after the third feed cycle and reaches nine after resuming. The loaded mechanism still misses cards or pulls several together in repeated loaded trials. No single-card success rate has been established.
 
 ## Course labs
 
