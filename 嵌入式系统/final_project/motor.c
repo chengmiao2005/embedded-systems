@@ -125,22 +125,31 @@ void Motor_Init(void)
 
 void Motor_Run(MotorId id, int16_t percent)
 {
+    int32_t p = percent;
+    if (p > 100) { p = 100; }
+    if (p < -100) { p = -100; }
+    Motor_RunTicks(id, (p * (int32_t)MOTOR_PWM_PERIOD) / 100);
+}
+
+void Motor_RunTicks(MotorId id, int32_t signed_ticks)
+{
     const MotorHw *hw;
     uint8_t drive_pin;
     if ((id != MOTOR_CAROUSEL) && (id != MOTOR_FEED)) { return; }
-    if (percent == 0)
+    if (signed_ticks == 0)
     {
         Motor_Stop(id);
         return;
     }
     hw = &s_motor[id];
-    drive_pin = (percent > 0) ? hw->pin_a : hw->pin_b;
+    drive_pin = (signed_ticks > 0) ? hw->pin_a : hw->pin_b;
 #if CAROUSEL_USE_PWM || MOTOR_USE_PWM
-    if (hw->use_pwm && (percent > -100) && (percent < 100))
+    if (hw->use_pwm && signed_ticks > -(int32_t)MOTOR_PWM_PERIOD &&
+        signed_ticks < (int32_t)MOTOR_PWM_PERIOD)
     {
-        uint32_t duty = (uint32_t)((percent > 0) ? percent : -percent);
-        uint32_t output = (percent > 0) ? hw->output_a : hw->output_b;
-        PWMPulseWidthSet(hw->pwm_base, output, (MOTOR_PWM_PERIOD * duty) / 100U);
+        uint32_t width = (uint32_t)((signed_ticks > 0) ? signed_ticks : -signed_ticks);
+        uint32_t output = (signed_ticks > 0) ? hw->output_a : hw->output_b;
+        PWMPulseWidthSet(hw->pwm_base, output, width);
         if (s_pwm_pin[id] != drive_pin)
         {
             motor_write_static(id, 0U);

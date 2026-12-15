@@ -25,6 +25,10 @@ void Motor_Init(void);
  */
 void Motor_Run(MotorId id, int16_t percent);
 
+/** Signed PWM timer ticks. Zero coasts, either full scale is static GPIO.
+ *  For GPIO-only channels all nonzero magnitudes request full drive. */
+void Motor_RunTicks(MotorId id, int32_t signed_ticks);
+
 /** 停止：两个输入都低 */
 void Motor_Stop(MotorId id);
 

@@ -174,6 +174,43 @@ bool Carousel_MoveByPulse(int16_t target, volatile bool *abort)
     return true;
 }
 
+#if CAROUSEL_USE_PWM && CAROUSEL_SMOOTH_DECEL
+/* Motor speed and position are open-loop. Shape only the magnitude of
+ * the 20 kHz duty command, never the bridge direction or switching rate.
+ * Q15 samples of (1 - cos(pi*i/64))/2. Interpolate with integer arithmetic
+ * so no floating point or trigonometry is needed in the 1 ms loop.
+ * remaining=0 is the last driven millisecond before braking.
+ */
+static uint32_t decel_ticks(uint32_t remaining, uint32_t ramp_ms)
+{
+    static const uint16_t weight[65] = {
+            0U,    20U,    79U,   177U,   315U,   491U,   705U,   958U,
+         1247U,  1573U,  1935U,  2331U,  2761U,  3224U,  3719U,  4244U,
+         4799U,  5381U,  5990U,  6624U,  7282U,  7961U,  8661U,  9379U,
+        10114U, 10864U, 11628U, 12403U, 13188U, 13980U, 14778U, 15580U,
+        16384U, 17188U, 17990U, 18788U, 19580U, 20365U, 21140U, 21904U,
+        22654U, 23389U, 24107U, 24807U, 25486U, 26144U, 26778U, 27387U,
+        27969U, 28524U, 29049U, 29544U, 30007U, 30437U, 30833U, 31195U,
+        31521U, 31810U, 32063U, 32277U, 32453U, 32591U, 32689U, 32748U,
+        32768U
+    };
+    const uint32_t low = MOTOR_PWM_PERIOD * CAROUSEL_MIN_PWM / 100U;
+    const uint32_t high = MOTOR_PWM_PERIOD * CAROUSEL_RUN_PWM / 100U;
+    uint32_t span, phase, index, frac, q15;
+
+    if (ramp_ms <= 1U || remaining == 0U) { return low; }
+    span = ramp_ms - 1U;
+    if (remaining >= span) { return high; }
+
+    phase = remaining * 64U;
+    index = phase / span;
+    frac = phase % span;
+    q15 = weight[index] +
+          (((uint32_t)weight[index + 1U] - weight[index]) * frac + span / 2U) / span;
+    return low + ((high - low) * q15 + 16384U) / 32768U;
+}
+#endif
+
 bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
 {
     int16_t delta;
@@ -183,7 +220,11 @@ bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
     uint32_t t0;
     uint32_t elapsed;
     uint32_t speed;
+#if CAROUSEL_USE_PWM && CAROUSEL_SMOOTH_DECEL
+    uint32_t ticks;
+#else
     uint16_t duty = CAROUSEL_RUN_PWM;
+#endif
 #if CAROUSEL_USE_PWM
     uint32_t start_ms;
     uint32_t ramp;
@@ -249,6 +290,21 @@ bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
 
 #if CAROUSEL_USE_PWM
         remaining = duration - 1U - elapsed;
+#if CAROUSEL_SMOOTH_DECEL
+        if (elapsed < start_ms)
+        {
+            ticks = MOTOR_PWM_PERIOD;
+        }
+        else if (remaining < ramp)
+        {
+            ticks = decel_ticks(remaining, ramp);
+        }
+        else
+        {
+            ticks = MOTOR_PWM_PERIOD * CAROUSEL_RUN_PWM / 100U;
+        }
+        Motor_RunTicks(MOTOR_CAROUSEL, dir * (int32_t)ticks);
+#else
         if (elapsed < start_ms)
         {
             duty = 100U; /* Motor_Run 通过 GPIO 输出与方向点动相同的电平。 */
@@ -263,7 +319,10 @@ bool Carousel_MoveTo(int16_t angle_deg, volatile bool *abort)
             duty = CAROUSEL_RUN_PWM;
         }
 #endif
+#endif
+#if !CAROUSEL_USE_PWM || !CAROUSEL_SMOOTH_DECEL
         Motor_Run(MOTOR_CAROUSEL, (int16_t)(dir * (int16_t)duty));
+#endif
         Delay_ms(1);
     }
 

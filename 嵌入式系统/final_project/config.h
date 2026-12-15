@@ -35,7 +35,7 @@
 #define UI_SPLASH_MS                 700
 
 /** 固件版本号，显示在主菜单右上角，方便确认烧的是哪一版。 */
-#define FW_VERSION                   "V3.9"
+#define FW_VERSION                   "V4.0"
 
 /** 屏幕颜色顺序/方向。若显示红蓝反了改 MADCTL 的 BGR 位；若镜像改 MX/MY。 */
 #define LCD_MADCTL                   0xC8
@@ -98,7 +98,7 @@
  *   INT2 -> PE5
  *
  * 实物板控制端为 INT1 至 INT4，未引出使能跳帽。
- * 下盘 PB6/PB7 默认使用 PWM0 软启停；上轮 PE4/PE5 保持 GPIO 点动。
+ * 下盘 PB6/PB7 在德州扑克模式中使用 PWM0 调速；上轮 PE4/PE5 保持 GPIO 点动。
  * 一路电机采用 GPIO 开关驱动时：
  *   正转：IN1=1，IN2=0
  *   反转：IN1=0，IN2=1
@@ -109,7 +109,7 @@
  * 注意：双路 H 桥 的 GND 必须与 LaunchPad 的 GND 共地。
  */
 #define MOTOR_USE_PWM                0       /* 上方发牌轮：0 GPIO，1 PWM */
-#define CAROUSEL_USE_PWM             1       /* 下方转盘：1 PWM 软启停，0 恢复 GPIO */
+#define CAROUSEL_USE_PWM             1       /* 下方转盘：1 PWM 巡航和减速，0 恢复 GPIO */
 
 #define CAROUSEL_PWM_BASE            PWM0_BASE
 #define CAROUSEL_PWM_GEN             PWM_GEN_0
@@ -143,6 +143,9 @@
 
 /** PWM 频率 = 80MHz / 4000 = 20 kHz，避开 双路 H 桥 的可听噪声区。 */
 #define MOTOR_PWM_PERIOD             4000U
+#if MOTOR_PWM_PERIOD < 100U || MOTOR_PWM_PERIOD > 65535U
+#error PWM period must support 1 percent resolution and fit in the generator.
+#endif
 #define MOTOR_PWM_CLOCK_DIV          SYSCTL_PWMDIV_1
 
 /* ==========================================================================
@@ -181,6 +184,14 @@
 #define CAROUSEL_REV_DEG_PER_SEC     120U    /* GPIO 全速反向 */
 #endif
 #define CAROUSEL_MIN_PWM             50U     /* 制动前的最低占空比 */
+/* 1: turntable moves use a half-cosine PWM tail; 0: keep v3.9's linear tail.
+ * This does not change timed jogs, return trim or the feed roller. */
+#ifndef CAROUSEL_SMOOTH_DECEL
+#define CAROUSEL_SMOOTH_DECEL        1
+#endif
+#if (CAROUSEL_SMOOTH_DECEL != 0) && (CAROUSEL_SMOOTH_DECEL != 1)
+#error CAROUSEL_SMOOTH_DECEL must be 0 or 1.
+#endif
 #define CAROUSEL_DECEL_MS            220U    /* 靠近目标时减速，短行程自动缩短 */
 #define CAROUSEL_JOG_MS              100U    /* 实机单次点动约 90° */
 #define CAROUSEL_SWEEP_MS            200U    /* 连续 180° 的初值，可独立标定 */

@@ -2,13 +2,25 @@
 
 A TI TM4C123GH6PM controls two DC motors. One turns the card magazine toward a player. The other drives the two rollers resting on the top card. Four buttons and an ST7735 display let the operator choose a game, pause a deal and watch its progress.
 
+## V4.0 · Turntable PWM
+
+The previous controller rounded the duty command to whole percentages. That left only 16 levels between 65% cruise and 50% at the end of the move. The new driver accepts timer counts and reads a half-cosine table once per millisecond. For a 45° command, both versions drive the motor for 548 ms. In the final 220 ms, the largest change between commands falls from **40 to 5 timer counts**.
+
+[中文说明及复测方法](docs/turntable-pwm.md) · [1 ms samples](docs/turntable-pwm.csv) · [Run the comparison](../tests/run_tests.py) · [Original V3.9 source](https://github.com/chengmiao2005/embedded-systems/tree/archive/card-dealer-v3.9-before-pwm)
+
+![Commanded duty before and after the turntable change](docs/turntable-pwm.svg)
+
+Both configurations compiled for the board. Host tests simulate GPIO and PWM calls. The graph shows commanded duty only. The board recordings below predate V4.0, and stopping accuracy has yet to be measured with the new profile.
+
+## Prototype and recordings
+
 <img src="docs/prototype.jpg" alt="The rebuilt magazine with a loaded deck, the LaunchPad, its button board and the TFT display" width="680">
 
-**Current report and recordings** · [Word report, revised 12 December 2026](docs/report/progress-report.docx) · [Five videos with timestamps and three bench photos](docs/media/README.md)
+**Bench recordings and report** · [Word report, revised 12 December 2026](docs/report/progress-report.docx) · [Five videos with timestamps and three bench photos](docs/media/README.md)
 
 **Earlier final report** · [PDF](docs/report/final-report.pdf) · [LaTeX source](docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](docs/media/dealer-demo.mp4)
 
-Section 5.1 follows the motor command for a return to centre and the counter that keeps all three reserve cards at one station. Appendices C–F trace motor timing, player order, pause and resume, and the on-screen count. Each code listing links to the corresponding firmware lines.
+Section 5.1 follows the motor command for a return to centre and the counter that keeps all three reserve cards at one station. Appendices C–F trace motor timing, player order, pause and resume, and the on-screen count. Line references in the report refer to the earlier firmware.
 
 **Earlier progress report** · [PDF](docs/report/progress-report.pdf) · [LaTeX source](docs/report/latex-source.zip)
 
@@ -46,7 +58,9 @@ During repeated deals the outlet sometimes stopped to the right of its center ma
 
 The pause fix was tested on a computer using the firmware’s key, timing, dealing and display code. A 65 ms press during the first feed was missed by the earlier build. With the repair, the counter stopped after the first cycle and resumed from the same count on the next short press. A nine-cycle run displayed three completed and six remaining. Tests also covered a three-card bottom deal and long-press termination. A separate empty-hopper recording now shows the board pausing after the third cycle. Following a second short Confirm press, the counter advances to four and eventually to nine. Watch the [pause and resume recording](docs/media/pause-resume.mp4) from 10 to 25 s. A loaded trial with pile counts is still needed to measure delivery reliability.
 
-## Load or build the firmware
+## Build V4.0 or load V3.9
+
+**Build from source for V4.0.** Set `CAROUSEL_SMOOTH_DECEL` to `0` in `config.h` to compare the linear ramp. The downloadable binaries below are the unchanged **V3.9** fallback.
 
 | File | Use |
 | --- | --- |
