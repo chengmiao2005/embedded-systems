@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f8fa">
+<title>Automatic card dealer · Embedded Systems</title>
+<meta name="description" content="Watch the card dealer operate, inspect four firmware sequences and compare a recorded pause with the count after resuming.">
+<meta property="og:title" content="Automatic card dealer · Embedded Systems">
+<meta property="og:image" content="https://chengmiao2005.github.io/embedded-systems/poster.jpg">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="screen.css">
+</head>
+<body>
+<header><div class="row wrap">
+ <a href="./" id="home"><img width="34" height="34" src="mark.svg" alt=""><span id="brand">Embedded Systems</span></a>
+ <div class="row tools"><button id="locale" lang="zh" type="button">中文</button>
+ <a class="repo" href="https://github.com/chengmiao2005/embedded-systems/tree/main/%E5%B5%8C%E5%85%A5%E5%BC%8F%E7%B3%BB%E7%BB%9F/final_project" target="_blank" rel="noopener noreferrer">GitHub <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 14 14 2M3 2h11v11"/></svg></a></div>
+</div></header>
+<main class="wrap">
+ <div class="row intro">
+  <div><h1 id="name">Automatic card dealer</h1><p id="lead">Four dealing modes, two motor tests and a nine-cycle run on the prototype.</p></div>
+  <a class="down" id="download" href="dealer-demo.mp4" download><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg><span id="dl">Download MP4</span></a>
+ </div>
+ <div class="layout">
+  <div class="stage">
+   <video id="film" playsinline muted controls preload="metadata" poster="poster.jpg" aria-label="Automatic card dealer demonstration"></video>
+   <button type="button" id="start" hidden><svg viewBox="0 0 24 24" width="33" height="33" fill="currentColor"><path d="M7 3v18l15-9z"/></svg></button>
+   <div role="alert" id="error" hidden></div>
+  </div>
+  <aside>
+   <div class="row chapter-head"><h2 id="index">Chapters</h2><span class="mono" id="length">02:47</span></div>
+   <nav id="chapters" aria-label="Jump to a chapter"></nav>
+  </aside>
+ </div>
+ <section id="now">
+  <div id="descriptor"><span class="mono" id="nowTime"></span><strong id="nowName"></strong><span id="source"></span></div>
+  <p id="context"></p>
+ </section>
+ <section id="gallery">
+  <h2 id="alt">Bench recordings</h2>
+  <div class="strip" id="clips"></div>
+ </section>
+ <section id="evidence">
+  <h2 id="evidenceTitle">What the recordings show</h2>
+  <div id="observations"></div>
+ </section>
+ <noscript><p>Use this direct link to <a href="dealer-demo.mp4">play the complete MP4</a>. JavaScript enables the chapter index and short clips.</p></noscript>
+</main>
+<footer class="wrap"><span>Cheng Miao</span><span>TM4C123G &nbsp; / &nbsp; ST7735 &nbsp; / &nbsp; MX1508</span></footer>
+<script src="data.js"></script><script src="player.js"></script>
+</body></html>

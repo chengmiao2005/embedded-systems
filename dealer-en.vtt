@@ -1,0 +1,140 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.000 line:8%
+The lower motor aims the hopper. The upper rollers feed the top card.
+
+00:00:06.000 --> 00:00:10.440 line:8%
+With the hopper empty, hold SW2 through reset. Release it, then tap SW1.
+
+00:00:10.440 --> 00:00:14.000 line:8%
+Each tap runs the upper motor for 300 ms. Watch the black tread move.
+
+00:00:14.000 --> 00:00:17.400 line:8%
+Hold SW1 through reset. Release both buttons and wait for READY.
+
+00:00:17.400 --> 00:00:22.000 line:8%
+Tap SW1 to jog right or SW2 to jog left. Reset to exit the test.
+
+00:00:22.000 --> 00:00:25.300 line:8%
+Hold Confirm in the main menu to open the trim screen.
+
+00:00:25.300 --> 00:00:29.400 line:8%
+The default is +2 ms. Up adds 2 ms and Down subtracts 2 ms.
+
+00:00:29.400 --> 00:00:32.700 line:8%
+Only the move from the right end to centre uses this correction.
+
+00:00:32.700 --> 00:00:37.000 line:8%
+This recording reaches +10 ms. Confirm applies the value. Back cancels.
+
+00:00:37.000 --> 00:00:41.200 line:8%
+In separate trials, the original hopper needed 100 + 16 = 116 ms.
+
+00:00:41.200 --> 00:00:46.000 line:8%
+The rebuilt hopper needed 126 ms. A reset restores the +2 ms default.
+
+00:00:46.000 --> 00:00:49.900 line:8%
+In Custom, use Up and Down to move between players, cards and Start.
+
+00:00:49.900 --> 00:00:53.300 line:8%
+Press Confirm to edit the highlighted number. Back leaves the field.
+
+00:00:53.300 --> 00:00:56.700 line:8%
+Changing the player count updates the total immediately.
+
+00:00:56.700 --> 00:01:00.000 line:8%
+Five players with three cards each need 15 cards.
+
+00:01:00.000 --> 00:01:03.500 line:8%
+With eight players, six cards each use 48 of the 52 cards.
+
+00:01:03.500 --> 00:01:07.000 line:8%
+Seven each would need 56 cards. The menu stops at six.
+
+00:01:07.000 --> 00:01:10.800 line:8%
+Align the outlet by hand before power-up. The order is centre, left, right.
+
+00:01:10.800 --> 00:01:13.400 line:8%
+During the sweep, the upper rollers stay off as the outlet passes centre.
+
+00:01:13.400 --> 00:01:16.000 line:8%
+The turntable brakes for 180 ms and settles for 120 ms before feeding.
+
+00:01:16.000 --> 00:01:20.100 line:8%
+Watch the LCD in this empty-hopper run. The plan has nine feed cycles.
+
+00:01:20.100 --> 00:01:24.100 line:8%
+The operator selects Start and taps Confirm to run the plan.
+
+00:01:24.100 --> 00:01:27.400 line:8%
+The display counts completed cycles and subtracts them from nine.
+
+00:01:27.400 --> 00:01:31.500 line:8%
+A tap on Confirm requests a pause. The controller finishes the current action.
+
+00:01:31.500 --> 00:01:35.500 line:8%
+Four cycles are complete. The controller keeps the next step in memory.
+
+00:01:35.500 --> 00:01:39.100 line:8%
+Tap Confirm again. The display returns to 4 of 9 and the run continues.
+
+00:01:39.100 --> 00:01:42.000 line:8%
+The display reaches 9 and changes to DONE. No cards were loaded.
+
+00:01:42.000 --> 00:01:44.600 line:8%
+On the completion screen, Confirm starts another deal. Back opens the menu.
+
+00:01:44.600 --> 00:01:47.100 line:8%
+Hold Back for about one second to stop a running or paused deal.
+
+00:01:47.100 --> 00:01:50.000 line:8%
+Switch off motor power, centre the outlet by hand, then press Confirm.
+
+00:01:50.000 --> 00:01:52.700 line:8%
+The position check schedules one feed at each of three headings.
+
+00:01:52.700 --> 00:01:56.300 line:8%
+The order is centre, left, right. The turntable stays at the right end.
+
+00:01:56.300 --> 00:01:59.000 line:8%
+After this test, align the outlet by hand before the next deal.
+
+00:01:59.000 --> 00:02:02.300 line:8%
+Dou Dizhu gives three players one card each per round.
+
+00:02:02.300 --> 00:02:06.300 line:8%
+Seventeen rounds account for the first 51 feed commands.
+
+00:02:06.300 --> 00:02:09.100 line:8%
+For the reserve, the turntable moves once to the left 45° position.
+
+00:02:09.100 --> 00:02:14.000 line:8%
+The rollers feed three times there. The 52 steps call for 54 feeds.
+
+00:02:14.000 --> 00:02:19.100 line:8%
+For six players, two rounds give twelve private cards.
+
+00:02:19.100 --> 00:02:22.300 line:8%
+Each street starts with a burn at the right end. The board is on the left.
+
+00:02:22.300 --> 00:02:26.800 line:8%
+Three cards form the flop. The turn and river add one card each.
+
+00:02:26.800 --> 00:02:30.000 line:8%
+Twelve private cards, three burns and five board cards total 20 commands.
+
+00:02:30.000 --> 00:02:33.700 line:8%
+A later firmware test compares two ways to slow the turntable in Hold’em.
+
+00:02:33.700 --> 00:02:37.000 line:8%
+The largest duty change fell from 40 to 5 timer ticks. Position still needs a bench test.
+
+00:02:37.000 --> 00:02:40.500 line:8%
+In loaded tests, one pulse sometimes released no card or several cards.
+
+00:02:40.500 --> 00:02:43.450 line:8%
+Raising one end of the deck did not eliminate either error.
+
+00:02:43.450 --> 00:02:47.000 line:8%
+Next, compare 55% and full drive for 300 ms and count cards at the outlet.
+
