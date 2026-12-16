@@ -4,17 +4,19 @@ Cheng Miao’s Embedded Systems coursework on the Tiva C LaunchPad includes an a
 
 ## Automatic card dealer
 
+**[Watch the full demonstration · 2 min 47 s](https://chengmiao2005.github.io/embedded-systems/)** · [中文播放页](https://chengmiao2005.github.io/embedded-systems/?lang=zh) · [Chapter guide and original clips](嵌入式系统/final_project/docs/media/README.md)
+
 A geared motor turns the card magazine toward a player. Once the magazine has stopped, a second motor drives the upper rollers to feed a card. The prototype can dispense cards, but a feed cycle may release the wrong number. The firmware counts completed motor cycles, so the physical count is checked at each receiving position.
 
 **Firmware V4.0** · [PWM comparison and test data](嵌入式系统/final_project/docs/turntable-pwm.md) · [Host tests](嵌入式系统/tests/) · [V3.9 backup](https://github.com/chengmiao2005/embedded-systems/tree/archive/card-dealer-v3.9-before-pwm)
 
 The Texas Hold’em turntable now ramps down using a half-cosine lookup table. In the last 220 ms of a simulated 45° move, the largest step between duty commands fell from 1 to 0.125 percentage points. The 548 ms drive time stayed the same. The revised profile still needs testing on the prototype.
 
-<a href="嵌入式系统/final_project/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
+<a href="https://chengmiao2005.github.io/embedded-systems/"><img src="嵌入式系统/final_project/docs/prototype.jpg" alt="Rebuilt card magazine and feed rollers connected to the TM4C123 LaunchPad, four buttons and TFT display" width="660"></a>
 
-**Prototype report and recordings before V4.0** · [Word report, revised 12 December 2026](嵌入式系统/final_project/docs/report/progress-report.docx) · [Five videos with timestamps and three bench photos](嵌入式系统/final_project/docs/media/README.md)
+**Prototype report and recordings before V4.0** · [Word report, revised 12 December 2026](嵌入式系统/final_project/docs/report/progress-report.docx) · [Recordings and bench photographs](嵌入式系统/final_project/docs/media/README.md)
 
-**Earlier final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip) · [Hardware demonstration (MP4, 1 min 2 s)](嵌入式系统/final_project/docs/media/dealer-demo.mp4)
+**Earlier final report** · [PDF](嵌入式系统/final_project/docs/report/final-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/final-report-latex.zip) · [Original bench video · 1 min 2 s](https://chengmiao2005.github.io/embedded-systems/?clip=earlier-bench)
 
 **Earlier progress report** · [PDF](嵌入式系统/final_project/docs/report/progress-report.pdf) · [LaTeX source](嵌入式系统/final_project/docs/report/latex-source.zip)
 
